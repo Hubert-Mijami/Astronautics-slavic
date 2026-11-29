@@ -61,6 +61,7 @@ public final class SpaceDimensionRules {
             SpaceFlightPhysics.tickPlayer(player);
         } else {
             SpaceFlightPhysics.tickLivingEntity(livingEntity);
+            ShipAtmosphereSystem.tickLivingEntity(livingEntity);
         }
     }
 
