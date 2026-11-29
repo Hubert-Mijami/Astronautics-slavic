@@ -48,7 +48,8 @@ final class CelestialSurfaceRenderer {
         VertexConsumer builder = bufferSource.getBuffer(celestialType);
 
         double angularSize = radius / distance;
-        float projectedRadius = CelestialBodyRenderer.projectedRadiusPixels(radius, distance);
+        float projectedRadius = CelestialBodyRenderer.projectedRadiusPixels(radius, distance)
+                * AstronauticsClientConfig.PLANET_MESH_DETAIL.get().floatValue();
         int slices;
         int rings;
         if (projectedRadius > 6.7f) {

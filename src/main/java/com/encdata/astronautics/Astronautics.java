@@ -2,6 +2,7 @@ package com.encdata.astronautics;
 
 import com.encdata.astronautics.content.blocks.center_of_mass_core.CenterOfMassCoreBlockEntity;
 import com.encdata.astronautics.content.misc.ShipAtmosphereSystem;
+import com.encdata.astronautics.client.AstronauticsClientConfig;
 import com.encdata.astronautics.registry.AstronauticsBlockEntities;
 import com.encdata.astronautics.registry.AstronauticsBlocks;
 import com.encdata.astronautics.registry.AstronauticsCreativeTabs;
@@ -33,7 +34,9 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.config.ModConfig;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
@@ -54,7 +57,8 @@ public final class Astronautics {
     private static volatile MinecraftServer ACTIVE_SERVER;
     public static final double PLANET_ARRIVAL_Y = 8_000.0;
 
-    public Astronautics(IEventBus modEventBus) {
+    public Astronautics(IEventBus modEventBus, ModContainer modContainer) {
+        modContainer.registerConfig(ModConfig.Type.CLIENT, AstronauticsClientConfig.SPEC);
         AstronauticsForceGroups.register(modEventBus);
         AstronauticsBlocks.BLOCKS.register(modEventBus);
         AstronauticsBlocks.ITEMS.register(modEventBus);

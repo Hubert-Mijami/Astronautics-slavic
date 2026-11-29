@@ -1,4 +1,6 @@
 {
+  "astronautics.configuration.planet_renderer": "Planet Renderer",
+  "astronautics.configuration.planet_renderer.mesh_detail": "Planet mesh detail",
   "death.attack.vacuum": "%1$s suffocated in the vacuum of space",
   "astronautics.ponder.center_of_mass_core.header": "Center of Mass Core",
   "astronautics.ponder.center_of_mass_core.text_1": "The Core is the ship's physics center.",
