@@ -84,6 +84,10 @@ public final class AtmosphereClientEvents {
     }
 
     static float localAtmosphereStrength(Entity observer) {
+        return localAtmosphereStrength(observer, SpaceFlightPhysics.logicalAltitude(observer));
+    }
+
+    static float localAtmosphereStrength(Entity observer, double altitude) {
         var dimension = observer.level().dimension();
         if (!SpaceCatalog.usesCustomSkybox(dimension) || !SpaceCatalog.isPlanetDimension(dimension)) return 0.0f;
 
@@ -92,7 +96,6 @@ public final class AtmosphereClientEvents {
                 .orElse(null);
         if (atmosphere == null || !atmosphere.enabled()) return 0.0f;
 
-        double altitude = SpaceFlightPhysics.logicalAltitude(observer);
         if (altitude >= SpaceFlightPhysics.GRAVITY_FADE_START) return 0.0f;
         return 1.0f;
     }

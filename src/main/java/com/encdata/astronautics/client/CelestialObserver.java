@@ -17,15 +17,16 @@ import org.joml.Vector3f;
 final class CelestialObserver {
     private CelestialObserver() {}
 
-    static SpaceVec3 spacePosition(Entity observer, Camera camera, Quaternionf skyOrientation) {
-        SpaceVec3 observerPosition = renderPosition(observer, skyOrientation);
-        Vec3 cameraOffset = camera.getPosition().subtract(observer.position());
+    static SpaceVec3 spacePosition(Entity observer, Camera camera, Quaternionf skyOrientation, float partialTick) {
+        Vec3 renderPosition = observer.getPosition(partialTick);
+        SpaceVec3 observerPosition = renderPosition(observer, skyOrientation, renderPosition);
+        Vec3 cameraOffset = camera.getPosition().subtract(renderPosition);
         return observerPosition.add(new SpaceVec3(cameraOffset.x, cameraOffset.y, cameraOffset.z));
     }
 
-    static SpaceVec3 universePosition(Entity observer) {
+    static SpaceVec3 universePosition(Entity observer, float partialTick) {
         if (!SpaceConstants.isSpace(observer.level())) {
-            return renderPosition(observer, skyOrientation(observer));
+            return renderPosition(observer, skyOrientation(observer), observer.getPosition(partialTick));
         }
         SpaceVec3 position = bodyPosition(observer);
         SpaceGridAddress grid;
@@ -37,9 +38,21 @@ final class CelestialObserver {
         return SpacePosition.normalize(grid, position.x(), position.y(), position.z()).originFrame();
     }
 
+    static SpaceVec3 universePosition(Entity observer) {
+        return universePosition(observer, 1.0f);
+    }
+
     static SpaceVec3 bodyPosition(Entity observer) {
+        return bodyPosition(observer, observer.position(), SpaceFlightPhysics.logicalAltitude(observer));
+    }
+
+    static double renderAltitude(Entity observer, float partialTick) {
+        return Math.max(0.0, observer.getPosition(partialTick).y);
+    }
+
+    private static SpaceVec3 bodyPosition(Entity observer, Vec3 renderPosition, double altitude) {
         if (SpaceConstants.isSpace(observer.level())) {
-            return new SpaceVec3(observer.getX(), observer.getY(), observer.getZ());
+            return new SpaceVec3(renderPosition.x, renderPosition.y, renderPosition.z);
         }
 
         var bodyData = SpaceCatalog.bodyForDimension(observer.level().dimension()).orElse(null);
@@ -48,14 +61,13 @@ final class CelestialObserver {
             SpaceVec3 planetPosition = CelestialGalaxyCache.bodyPosition(
                     bodyData.id(), timeDays);
             if (planetPosition != null) {
-                double altitude = SpaceFlightPhysics.logicalAltitude(observer);
                 if (bodyData.environment().customSkybox()) {
                     if (altitude < SpaceFlightPhysics.GRAVITY_FADE_START) return planetPosition;
                 }
-                return planetPosition.add(new SpaceVec3(observer.getX(), observer.getY(), observer.getZ()));
+                return planetPosition.add(new SpaceVec3(renderPosition.x, renderPosition.y, renderPosition.z));
             }
         }
-        return new SpaceVec3(observer.getX(), observer.getY(), observer.getZ());
+        return new SpaceVec3(renderPosition.x, renderPosition.y, renderPosition.z);
     }
 
     static double timeDays(Level level) {
@@ -107,10 +119,10 @@ final class CelestialObserver {
         return rotateDay.mul(faceSunAtHorizon);
     }
 
-    private static SpaceVec3 renderPosition(Entity observer, Quaternionf skyOrientation) {
+    private static SpaceVec3 renderPosition(Entity observer, Quaternionf skyOrientation, Vec3 renderPosition) {
         var bodyData = SpaceCatalog.bodyForDimension(observer.level().dimension()).orElse(null);
         if (bodyData != null) {
-            double altitude = SpaceFlightPhysics.logicalAltitude(observer);
+            double altitude = Math.max(0.0, renderPosition.y);
             if (altitude >= SpaceSkyClient.CELESTIAL_VISIBILITY_START) {
                 double progress = Math.clamp(
                         (altitude - SpaceSkyClient.CELESTIAL_VISIBILITY_START)
@@ -129,6 +141,6 @@ final class CelestialObserver {
                 }
             }
         }
-        return bodyPosition(observer);
+        return bodyPosition(observer, renderPosition, Math.max(0.0, renderPosition.y));
     }
 }

@@ -109,23 +109,24 @@ public final class CelestialRenderEvents {
         }
         if (stage == VeilRenderLevelStageEvent.Stage.AFTER_PARTICLES) return;
 
+        float partialTick = deltaTracker.getGameTimeDeltaPartialTick(false);
         double altitude = SpaceConstants.isSpace(level) || usesOrbitalOnlyCustomSky(entity)
                 ? SpaceFlightPhysics.SPACE_ALTITUDE
-                : SpaceFlightPhysics.logicalAltitude(entity);
-        float localAtmosphere = AtmosphereClientEvents.localAtmosphereStrength(entity);
+                : CelestialObserver.renderAltitude(entity, partialTick);
+        float localAtmosphere = AtmosphereClientEvents.localAtmosphereStrength(entity, altitude);
         if (altitude < SpaceSkyClient.CELESTIAL_VISIBILITY_START && localAtmosphere <= 0.0f) return;
 
         float celestialTimeSeconds = (float) (level.getDayTime()
                 + deltaTracker.getGameTimeDeltaPartialTick(false)) / 20.0f;
         renderCelestialBodiesWithFarProjection(camera, entity, frustumMatrix, projectionMatrix,
                 stage == VeilRenderLevelStageEvent.Stage.AFTER_LEVEL, localAtmosphere,
-                celestialTimeSeconds);
+                celestialTimeSeconds, partialTick);
     }
 
     private static void renderCelestialBodiesWithFarProjection(Camera camera, Entity observer,
                                                                 Matrix4fc modelView, Matrix4fc currentProjection,
                                                                 boolean glowOnly, float localAtmosphere,
-                                                                float timeSeconds) {
+                                                                float timeSeconds, float partialTick) {
         GameRenderer gameRenderer = Minecraft.getInstance().gameRenderer;
         Matrix4f originalProjection = new Matrix4f(RenderSystem.getProjectionMatrix());
         CameraMatrices cameraMatrices = VeilRenderSystem.renderer().getCameraMatrices();
@@ -164,14 +165,14 @@ public final class CelestialRenderEvents {
                                     + Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(false)) / 20.0f);
                 }
                 CelestialBodyRenderer.render(celestialPose, celestialBuffers, observer, camera, glowOnly,
-                        skyOrientation, timeSeconds);
+                        skyOrientation, timeSeconds, partialTick);
                 RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
                 celestialBuffers.endBatch();
                 if (!glowOnly && localAtmosphere > 0.0f) {
                     try (ByteBufferBuilder fogBuilder = new ByteBufferBuilder(256)) {
                         MultiBufferSource.BufferSource fogBuffers = MultiBufferSource.immediate(fogBuilder);
                         CelestialAtmosphereRenderer.renderLocalDome(new PoseStack(), fogBuffers, observer,
-                                localAtmosphere, skyOrientation);
+                                localAtmosphere, skyOrientation, partialTick);
                         fogBuffers.endBatch();
                     }
                 }

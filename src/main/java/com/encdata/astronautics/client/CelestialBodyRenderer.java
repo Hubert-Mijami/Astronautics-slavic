@@ -35,8 +35,8 @@ final class CelestialBodyRenderer {
     private CelestialBodyRenderer() {}
 
     static void render(PoseStack poseStack, MultiBufferSource bufferSource, Entity observer, Camera camera,
-                       boolean glowOnly, Quaternionf skyOrientation, float timeSeconds) {
-        SpaceVec3 observerSpace = CelestialObserver.spacePosition(observer, camera, skyOrientation);
+                       boolean glowOnly, Quaternionf skyOrientation, float timeSeconds, float partialTick) {
+        SpaceVec3 observerSpace = CelestialObserver.spacePosition(observer, camera, skyOrientation, partialTick);
         double timeDays = CelestialObserver.timeDays(observer.level());
         List<ResolvedGalaxy> resolvedGalaxies = CelestialGalaxyCache.resolve(timeDays);
         if (SpaceConstants.isSpace(observer.level())) {
@@ -62,11 +62,11 @@ final class CelestialBodyRenderer {
         }
         if (!glowOnly) {
             renderSorted(poseStack, bufferSource, resolvedGalaxies, observerSpace, suns, timeDays,
-                    observer, camera, skyOrientation, timeSeconds);
+                    observer, camera, skyOrientation, timeSeconds, partialTick);
             return;
         }
 
-        boolean denseLocalAtmosphere = hasDenseLocalAtmosphere(observer);
+        boolean denseLocalAtmosphere = hasDenseLocalAtmosphere(observer, partialTick);
         for (ResolvedGalaxy resolved : resolvedGalaxies) {
             GalaxyData galaxy = resolved.galaxy();
             var positions = resolved.positions();
@@ -87,8 +87,9 @@ final class CelestialBodyRenderer {
     private static void renderSorted(PoseStack poseStack, MultiBufferSource bufferSource,
                                      List<ResolvedGalaxy> resolvedGalaxies, SpaceVec3 observerSpace,
                                      List<SpaceVec3> suns, double timeDays,
-                                     Entity observer, Camera camera, Quaternionf skyOrientation, float timeSeconds) {
-        SpaceVec3 observerUniverse = CelestialObserver.universePosition(observer);
+                                     Entity observer, Camera camera, Quaternionf skyOrientation, float timeSeconds,
+                                     float partialTick) {
+        SpaceVec3 observerUniverse = CelestialObserver.universePosition(observer, partialTick);
         Vector3f cameraForward = new Vector3f((float) camera.getLookVector().x,
                 (float) camera.getLookVector().y, (float) camera.getLookVector().z);
         new Quaternionf(skyOrientation).conjugate().transform(cameraForward).normalize();
@@ -175,10 +176,11 @@ final class CelestialBodyRenderer {
         }
     }
 
-    private static boolean hasDenseLocalAtmosphere(Entity observer) {
+    private static boolean hasDenseLocalAtmosphere(Entity observer, float partialTick) {
         return SpaceCatalog.bodyForDimension(observer.level().dimension())
                 .map(body -> body.visual().atmosphere().density() >= 0.30f
-                        && AtmosphereClientEvents.localAtmosphereStrength(observer) >= 0.80f)
+                        && AtmosphereClientEvents.localAtmosphereStrength(observer,
+                        CelestialObserver.renderAltitude(observer, partialTick)) >= 0.80f)
                 .orElse(false);
     }
 

@@ -118,7 +118,8 @@ final class CelestialAtmosphereRenderer {
     }
 
     static void renderLocalDome(PoseStack poseStack, MultiBufferSource bufferSource,
-                                Entity observer, float strength, Quaternionf celestialOrientation) {
+                                Entity observer, float strength, Quaternionf celestialOrientation,
+                                float partialTick) {
         var body = SpaceCatalog.bodyForDimension(observer.level().dimension());
         if (body.isEmpty()) return;
         var atmosphere = body.get().visual().atmosphere();
@@ -134,7 +135,7 @@ final class CelestialAtmosphereRenderer {
         if (opacity <= 0.001f) return;
         int color = atmosphere.color();
         VertexConsumer builder = bufferSource.getBuffer(type);
-        float altitude = (float) Math.clamp(observer.getY() - observer.level().getMinBuildHeight(),
+        float altitude = (float) Math.clamp(observer.getPosition(partialTick).y - observer.level().getMinBuildHeight(),
                 0.0, SpaceFlightPhysics.SPACE_ALTITUDE);
         float planetRadius = Math.max(LOCAL_PLANET_RADIUS,
                 (float) body.get().radius() * 32.0f);
