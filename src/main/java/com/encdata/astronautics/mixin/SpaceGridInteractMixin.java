@@ -1,6 +1,7 @@
 package com.encdata.astronautics.mixin;
 
 import com.encdata.astronautics.space.SpaceGrids;
+import com.encdata.astronautics.space.SpaceShipIntegration;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
@@ -9,6 +10,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
@@ -18,6 +20,16 @@ import org.spongepowered.asm.mixin.injection.At;
 @Mixin(ServerGamePacketListenerImpl.class)
 public abstract class SpaceGridInteractMixin {
     @Shadow public ServerPlayer player;
+
+    @WrapOperation(
+            method = "handleUseItemOn",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/server/level/ServerPlayer;canInteractWithBlock(Lnet/minecraft/core/BlockPos;D)Z"),
+            require = 1
+    )
+    private boolean astronautics$allowReachDuringSpaceMovement(ServerPlayer player, BlockPos pos, double distance,
+                                                               Operation<Boolean> original) {
+        return original.call(player, pos, distance) || SpaceShipIntegration.canBypassBlockReach(player, pos);
+    }
 
     @WrapOperation(
             method = "handleInteract",

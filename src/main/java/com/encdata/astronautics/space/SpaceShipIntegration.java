@@ -28,6 +28,12 @@ public final class SpaceShipIntegration {
         return containing != null ? containing : Sable.HELPER.getTrackingSubLevel(entity);
     }
 
+    public static boolean canBypassBlockReach(ServerPlayer player, BlockPos pos) {
+        if (!SpaceConstants.isSpace(player.level())) return false;
+        SubLevel target = Sable.HELPER.getContaining(player.level(), pos);
+        return target != null && target == Sable.HELPER.getContaining(player);
+    }
+
     static SubLevel containing(Entity entity, BlockPos attachmentPosition) {
         SubLevel containing = Sable.HELPER.getContaining(entity.level(), attachmentPosition);
         return containing != null ? containing : containing(entity);
