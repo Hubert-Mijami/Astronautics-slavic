@@ -3,10 +3,13 @@ package com.encdata.astronautics.space;
 import com.encdata.astronautics.Astronautics;
 import com.encdata.astronautics.content.misc.ShipAtmosphereSystem;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.common.util.TriState;
@@ -84,8 +87,27 @@ public final class SpaceDimensionRules {
     }
 
     @SubscribeEvent
+    public static void onNeighborNotify(BlockEvent.NeighborNotifyEvent event) {
+        if (!(event.getLevel() instanceof Level level)) return;
+        BlockPos pos = event.getPos();
+        if (hasOpenState(event.getState())) {
+            ShipAtmosphereSystem.invalidate(level, pos);
+            return;
+        }
+        for (Direction direction : event.getNotifiedSides()) {
+            BlockPos neighbor = pos.relative(direction);
+            if (hasOpenState(level.getBlockState(neighbor))) {
+                ShipAtmosphereSystem.invalidate(level, neighbor);
+            }
+        }
+    }
+
+    @SubscribeEvent
     public static void onRightClick(PlayerInteractEvent.RightClickBlock event) {
         Level level = event.getEntity().level();
+        if (hasOpenState(level.getBlockState(event.getPos()))) {
+            ShipAtmosphereSystem.invalidate(level, event.getPos());
+        }
         if (SpaceConstants.isSpace(level) && !SpaceShipIntegration.isInsideShip(level, event.getPos())) {
             event.setUseBlock(TriState.FALSE);
             event.setUseItem(TriState.FALSE);
@@ -97,6 +119,10 @@ public final class SpaceDimensionRules {
         if (!(level instanceof Level actual)) return false;
         ShipAtmosphereSystem.invalidate(actual, pos);
         return SpaceConstants.isSpace(actual) && !SpaceShipIntegration.isInsideShip(actual, pos);
+    }
+
+    private static boolean hasOpenState(BlockState state) {
+        return state.hasProperty(BlockStateProperties.OPEN);
     }
 
 }
