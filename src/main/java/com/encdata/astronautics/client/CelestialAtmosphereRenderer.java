@@ -1,5 +1,6 @@
 package com.encdata.astronautics.client;
 
+import com.encdata.astronautics.config.AstronauticsServerConfig;
 import static com.encdata.astronautics.client.CelestialShaderUniforms.setFloat;
 import static com.encdata.astronautics.client.CelestialShaderUniforms.setVector;
 
@@ -135,8 +136,8 @@ final class CelestialAtmosphereRenderer {
         if (opacity <= 0.001f) return;
         int color = atmosphere.color();
         VertexConsumer builder = bufferSource.getBuffer(type);
-        float altitude = (float) Math.clamp(observer.getPosition(partialTick).y - observer.level().getMinBuildHeight(),
-                0.0, SpaceFlightPhysics.SPACE_ALTITUDE);
+        float altitude = (float) Math.clamp(CelestialObserver.renderAltitude(observer, partialTick),
+                0.0, AstronauticsServerConfig.INSTANCE.spaceAltitudeBlocks());
         float planetRadius = Math.max(LOCAL_PLANET_RADIUS,
                 (float) body.get().radius() * 32.0f);
         float localScale = planetRadius / (float) Math.max(body.get().radius(), 1.0);
@@ -162,7 +163,7 @@ final class CelestialAtmosphereRenderer {
                 poseStack.last().pose().transformDirection(atmosphericUp).normalize();
                 setVector(shader, "SunDirection", atmosphericSun);
                 setVector(shader, "SunColor", sun.color());
-                float altitudeFraction = (float) (altitude / SpaceFlightPhysics.SPACE_ALTITUDE);
+                float altitudeFraction = (float) (altitude / AstronauticsServerConfig.INSTANCE.spaceAltitudeBlocks());
                 float observerRadius = planetRadius + altitudeFraction * atmosphereThickness;
                 setAtmosphericSky(shader, atmosphere,
                         planetRadius, atmosphereRadius, observerRadius);

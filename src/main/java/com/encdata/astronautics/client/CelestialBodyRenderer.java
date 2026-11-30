@@ -4,6 +4,7 @@ import com.encdata.astronautics.client.CelestialGalaxyCache.ResolvedGalaxy;
 import com.encdata.astronautics.space.CelestialBodyData;
 import com.encdata.astronautics.space.CelestialVisualData;
 import com.encdata.astronautics.space.GalaxyData;
+import com.encdata.astronautics.config.AstronauticsServerConfig;
 import com.encdata.astronautics.space.SpaceCatalog;
 import com.encdata.astronautics.space.SpaceConstants;
 import com.encdata.astronautics.space.SpaceFlightPhysics;
@@ -311,7 +312,8 @@ final class CelestialBodyRenderer {
         if (observer == null || body.dimension()
                 .filter(observer.level().dimension().location()::equals).isEmpty()) return false;
 
-        return SpaceFlightPhysics.logicalAltitude(observer) < SpaceSkyClient.CELESTIAL_VISIBILITY_START;
+        return SpaceFlightPhysics.logicalAltitude(observer)
+                < AstronauticsServerConfig.INSTANCE.celestialVisibilityStartBlocks();
     }
 
 }

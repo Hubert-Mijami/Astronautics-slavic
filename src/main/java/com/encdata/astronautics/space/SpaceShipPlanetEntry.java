@@ -1,6 +1,7 @@
 package com.encdata.astronautics.space;
 
 import com.encdata.astronautics.Astronautics;
+import com.encdata.astronautics.config.AstronauticsServerConfig;
 import dev.ryanhcode.sable.api.SubLevelHelper;
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
@@ -18,9 +19,6 @@ import java.util.Set;
 import java.util.UUID;
 
 public final class SpaceShipPlanetEntry {
-    private static final double ENTRY_CLEARANCE = 150.0;
-    private static final SpaceVec3 ARRIVAL = new SpaceVec3(0.5, Astronautics.PLANET_ARRIVAL_Y, 0.5);
-
     private SpaceShipPlanetEntry() {}
 
     public static void tick(ServerLevel space) {
@@ -53,7 +51,8 @@ public final class SpaceShipPlanetEntry {
                 double dy = universe.y() - bodyPosition.y();
                 double dz = universe.z() - bodyPosition.z();
                 double distance = dx * dx + dy * dy + dz * dz;
-                double radius = body.radius() + ENTRY_CLEARANCE + shipRadius;
+                double radius = body.radius()
+                        + AstronauticsServerConfig.INSTANCE.planetEntryClearance.get() + shipRadius;
                 if (distance <= radius * radius && distance < nearestDistance) {
                     nearest = body;
                     nearestDistance = distance;
@@ -71,7 +70,9 @@ public final class SpaceShipPlanetEntry {
             for (var dependency : SubLevelHelper.getLoadingDependencyChain(ship)) {
                 attempted.add(dependency.getUniqueId());
             }
-            if (AstronauticsDimensionTransfer.transferShip(null, destination, ARRIVAL, ship)) {
+            SpaceVec3 arrival = new SpaceVec3(0.5,
+                    AstronauticsServerConfig.INSTANCE.planetArrivalYBlocks(), 0.5);
+            if (AstronauticsDimensionTransfer.transferShip(null, destination, arrival, ship)) {
                 Astronautics.LOGGER.info("Ship {} entered {} from {}", ship.getUniqueId(),
                         destination.dimension().location(), position);
             }

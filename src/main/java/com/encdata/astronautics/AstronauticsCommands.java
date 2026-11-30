@@ -1,5 +1,6 @@
 package com.encdata.astronautics;
 
+import com.encdata.astronautics.config.AstronauticsServerConfig;
 import com.encdata.astronautics.server.AstronauticsPlayerTickHandler;
 import com.encdata.astronautics.space.AstronauticsDimensionTransfer;
 import com.encdata.astronautics.space.AstronauticsShipApi;
@@ -71,7 +72,8 @@ final class AstronauticsCommands {
                 source.sendFailure(Component.literal("Planet dimension is not available."));
                 return 0;
             }
-            teleport(player, destination, 0.5, 300.0, 0.5, false);
+            teleport(player, destination, 0.5, AstronauticsServerConfig.INSTANCE.commandPlanetArrivalYBlocks(),
+                    0.5, false);
             return 1;
         }
 
@@ -83,7 +85,7 @@ final class AstronauticsCommands {
         if (position != null) {
             SpacePosition logicalPosition = SpacePosition.normalize(SpaceGridAddress.ORIGIN,
                     position.x(),
-                    position.y() + planetData.radius() + AstronauticsPlayerTickHandler.PLANET_EXIT_CLEARANCE,
+                    position.y() + planetData.radius() + AstronauticsServerConfig.INSTANCE.planetExitClearance.get(),
                     position.z());
             teleport(player, space, logicalPosition.x(), logicalPosition.y(), logicalPosition.z(), true);
             var state = Astronautics.SPACE_RUNTIME.addPlayer(player.getUUID());
@@ -142,7 +144,7 @@ final class AstronauticsCommands {
                 z -= position.z();
             }
         }
-        return new SpaceVec3(x, Astronautics.PLANET_ARRIVAL_Y, z);
+        return new SpaceVec3(x, AstronauticsServerConfig.INSTANCE.planetArrivalYBlocks(), z);
     }
 
     private static int enterSpace(CommandSourceStack source) {

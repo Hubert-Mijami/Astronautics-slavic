@@ -1,6 +1,7 @@
 package com.encdata.astronautics.space;
 
 import com.encdata.astronautics.content.misc.ShipAtmosphereSystem;
+import com.encdata.astronautics.config.AstronauticsServerConfig;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -12,12 +13,11 @@ import java.util.Map;
 import java.util.UUID;
 
 public final class SpaceFlightPhysics {
-    public static final double GRAVITY_FADE_START = 8500.0;
-    public static final double SPACE_ALTITUDE = 10000.0;
     private static final double VANILLA_GRAVITY_PER_TICK = 0.08;
     private static final double MINIMUM_OUTWARD_SPEED = 0.05;
     private static final int ROOM_GRACE_TICKS = 10;
     private static final Map<UUID, Integer> ROOM_GRACE = new HashMap<>();
+    private static final AstronauticsServerConfig CONFIG = AstronauticsServerConfig.INSTANCE;
 
     private SpaceFlightPhysics() {}
 
@@ -41,7 +41,7 @@ public final class SpaceFlightPhysics {
         }
 
         double altitude = logicalAltitude(player);
-        if (altitude >= SPACE_ALTITUDE) {
+        if (altitude >= CONFIG.spaceAltitudeBlocks()) {
             if (!player.isNoGravity()) {
                 player.setDeltaMovement(withOutwardVelocity(player));
             }
@@ -75,7 +75,7 @@ public final class SpaceFlightPhysics {
         }
 
         double altitude = logicalAltitude(entity);
-        if (altitude >= SPACE_ALTITUDE) {
+        if (altitude >= CONFIG.spaceAltitudeBlocks()) {
             suspendGravity(entity);
             return;
         }
@@ -115,8 +115,11 @@ public final class SpaceFlightPhysics {
     }
 
     public static double gravityFade(double altitude) {
-        return Math.clamp((altitude - GRAVITY_FADE_START)
-                / (SPACE_ALTITUDE - GRAVITY_FADE_START), 0.0, 1.0);
+        int gravityFadeStart = CONFIG.gravityFadeStartBlocks();
+        int spaceAltitude = CONFIG.spaceAltitudeBlocks();
+        if (altitude <= gravityFadeStart) return 0.0;
+        return Math.clamp((altitude - gravityFadeStart)
+                / (spaceAltitude - gravityFadeStart), 0.0, 1.0);
     }
 
     private static void suspendGravity(Entity entity) {

@@ -1,5 +1,6 @@
 package com.encdata.astronautics.client;
 
+import com.encdata.astronautics.config.AstronauticsServerConfig;
 import com.encdata.astronautics.space.AtmosphereData;
 import com.encdata.astronautics.space.CelestialBodyData;
 import com.encdata.astronautics.space.SpaceCatalog;
@@ -87,7 +88,7 @@ public final class AtmosphericLightTransmission {
         double thicknessKm = Math.max(0.001,
                 atmosphere.height() / Math.max(body.radius(), 1.0) * PLANET_RADIUS_KM);
         double altitudeKm = Math.clamp(SpaceFlightPhysics.logicalAltitude(observer)
-                / SpaceFlightPhysics.SPACE_ALTITUDE, 0.0, 1.0)
+                / AstronauticsServerConfig.INSTANCE.spaceAltitudeBlocks(), 0.0, 1.0)
                 * thicknessKm;
         double observerRadius = PLANET_RADIUS_KM + altitudeKm;
         double sunProjection = observerRadius * sun.y;

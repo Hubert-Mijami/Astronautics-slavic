@@ -1,6 +1,7 @@
 package com.encdata.astronautics.client;
 
 import com.encdata.astronautics.Astronautics;
+import com.encdata.astronautics.config.AstronauticsServerConfig;
 import com.encdata.astronautics.space.SpaceCatalog;
 import com.encdata.astronautics.space.SpaceConstants;
 import com.encdata.astronautics.space.SpaceFlightPhysics;
@@ -52,7 +53,7 @@ public final class AtmosphereClientEvents {
             return;
         }
         double altitude = SpaceFlightPhysics.logicalAltitude(entity);
-        if (altitude < SpaceFlightPhysics.GRAVITY_FADE_START) return;
+        if (altitude < AstronauticsServerConfig.INSTANCE.gravityFadeStartBlocks()) return;
         float fade = (float) SpaceFlightPhysics.gravityFade(altitude);
         event.setRed(event.getRed() * (1.0f - fade));
         event.setGreen(event.getGreen() * (1.0f - fade));
@@ -96,7 +97,7 @@ public final class AtmosphereClientEvents {
                 .orElse(null);
         if (atmosphere == null || !atmosphere.enabled()) return 0.0f;
 
-        if (altitude >= SpaceFlightPhysics.GRAVITY_FADE_START) return 0.0f;
+        if (altitude >= AstronauticsServerConfig.INSTANCE.celestialVisibilityStartBlocks()) return 0.0f;
         return 1.0f;
     }
 }

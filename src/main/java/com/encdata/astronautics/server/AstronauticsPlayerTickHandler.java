@@ -1,6 +1,7 @@
 package com.encdata.astronautics.server;
 
 import com.encdata.astronautics.Astronautics;
+import com.encdata.astronautics.config.AstronauticsServerConfig;
 import com.encdata.astronautics.advancement.AstronauticsAdvancementService;
 import com.encdata.astronautics.content.misc.ShipAtmosphereSystem;
 import com.encdata.astronautics.space.AstronauticsDimensionTransfer;
@@ -37,11 +38,7 @@ import java.util.List;
 import java.util.function.Consumer;
 
 public final class AstronauticsPlayerTickHandler {
-    private static final double PLANET_ENTRY_CLEARANCE = 150.0;
     private static final int SHIP_FRAME_JOIN_TICKS = 1;
-    public static final double PLANET_EXIT_CLEARANCE = 1_000.0;
-    private static final SpaceVec3 PLANET_REENTRY_ENTRY =
-            new SpaceVec3(0.5, Astronautics.PLANET_ARRIVAL_Y, 0.5);
 
     private AstronauticsPlayerTickHandler() {}
 
@@ -143,7 +140,7 @@ public final class AstronauticsPlayerTickHandler {
         }
         if (SpaceCatalog.isPlanetDimension(level.dimension())
                 && SpaceFlightPhysics.logicalAltitude(player)
-                >= SpaceFlightPhysics.SPACE_ALTITUDE) {
+                >= AstronauticsServerConfig.INSTANCE.spaceAltitudeBlocks()) {
             if (AstronauticsDimensionTransfer.isPlayerTransferPending(player.getUUID())) {
                 return;
             }
@@ -239,7 +236,8 @@ public final class AstronauticsPlayerTickHandler {
             double dx = playerPosition.x() - bodyPosition.x();
             double dy = playerPosition.y() - bodyPosition.y();
             double dz = playerPosition.z() - bodyPosition.z();
-            double entryRadius = body.radius() + PLANET_ENTRY_CLEARANCE + playerShipRadius;
+            double entryRadius = body.radius()
+                    + AstronauticsServerConfig.INSTANCE.planetEntryClearance.get() + playerShipRadius;
             if (dx * dx + dy * dy + dz * dz > entryRadius * entryRadius) continue;
 
             var destinationKey = ResourceKey.create(
@@ -249,11 +247,10 @@ public final class AstronauticsPlayerTickHandler {
 
             var ship = SpaceShipIntegration.findLiveShip(player, SpaceConstants.SHIP_SEARCH_DISTANCE);
             if (ship != null) {
-                return AstronauticsShipApi.transferShip(
-                        player, destination, PLANET_REENTRY_ENTRY, ship);
+                return AstronauticsShipApi.transferShip(player, destination, planetArrivalPosition(), ship);
             }
 
-            player.changeDimension(new DimensionTransition(destination, PLANET_REENTRY_ENTRY.toVec3(), Vec3.ZERO,
+            player.changeDimension(new DimensionTransition(destination, planetArrivalPosition().toVec3(), Vec3.ZERO,
                     player.getYRot(), player.getXRot(), DimensionTransition.DO_NOTHING));
             player.setNoGravity(false);
             state.detachFromShip();
@@ -284,13 +281,18 @@ public final class AstronauticsPlayerTickHandler {
                 body.id(), SpaceCatalog.galaxies().values(), timeDays);
         if (position == null) return fallback;
         return position.add(new SpaceVec3(0.0,
-                body.radius() + PLANET_EXIT_CLEARANCE + shipBoundingRadius(player), 0.0));
+                body.radius() + AstronauticsServerConfig.INSTANCE.planetExitClearance.get()
+                        + shipBoundingRadius(player), 0.0));
     }
 
     public static SpacePosition logicalSpaceExitPosition(Player player) {
         SpaceVec3 position = spaceExitPosition(player);
         return SpacePosition.normalize(SpaceGridAddress.ORIGIN,
                 position.x(), position.y(), position.z());
+    }
+
+    private static SpaceVec3 planetArrivalPosition() {
+        return new SpaceVec3(0.5, AstronauticsServerConfig.INSTANCE.planetArrivalYBlocks(), 0.5);
     }
 
 }

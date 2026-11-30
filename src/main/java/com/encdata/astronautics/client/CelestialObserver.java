@@ -1,6 +1,7 @@
 package com.encdata.astronautics.client;
 
 import com.encdata.astronautics.space.GalaxyData;
+import com.encdata.astronautics.config.AstronauticsServerConfig;
 import com.encdata.astronautics.space.SpaceCatalog;
 import com.encdata.astronautics.space.SpaceConstants;
 import com.encdata.astronautics.space.SpaceFlightPhysics;
@@ -62,7 +63,9 @@ final class CelestialObserver {
                     bodyData.id(), timeDays);
             if (planetPosition != null) {
                 if (bodyData.environment().customSkybox()) {
-                    if (altitude < SpaceFlightPhysics.GRAVITY_FADE_START) return planetPosition;
+                    if (altitude < AstronauticsServerConfig.INSTANCE.celestialVisibilityStartBlocks()) {
+                        return planetPosition;
+                    }
                 }
                 return planetPosition.add(new SpaceVec3(renderPosition.x, renderPosition.y, renderPosition.z));
             }
@@ -123,14 +126,13 @@ final class CelestialObserver {
         var bodyData = SpaceCatalog.bodyForDimension(observer.level().dimension()).orElse(null);
         if (bodyData != null) {
             double altitude = Math.max(0.0, renderPosition.y);
-            if (altitude >= SpaceSkyClient.CELESTIAL_VISIBILITY_START) {
-                double progress = Math.clamp(
-                        (altitude - SpaceSkyClient.CELESTIAL_VISIBILITY_START)
-                                / (SpaceFlightPhysics.SPACE_ALTITUDE
-                                - SpaceSkyClient.CELESTIAL_VISIBILITY_START),
-                        0.0, 1.0);
+            int visibilityStart = AstronauticsServerConfig.INSTANCE.celestialVisibilityStartBlocks();
+            if (altitude >= visibilityStart) {
+                int spaceAltitude = AstronauticsServerConfig.INSTANCE.spaceAltitudeBlocks();
+                double progress = visibilityStart >= spaceAltitude ? 1.0
+                        : Math.clamp((altitude - visibilityStart) / (spaceAltitude - visibilityStart), 0.0, 1.0);
                 Vector3f ascentOffset = new Vector3f(0.0f,
-                        (float) (bodyData.radius() + 1000.0 * progress), 0.0f);
+                        (float) (bodyData.radius() + AstronauticsServerConfig.INSTANCE.planetExitClearance.get() * progress), 0.0f);
                 if (bodyData.environment().customSkybox()) {
                     skyOrientation.transformInverse(ascentOffset);
                 }

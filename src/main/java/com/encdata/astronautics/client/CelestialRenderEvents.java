@@ -1,6 +1,7 @@
 package com.encdata.astronautics.client;
 
 import com.encdata.astronautics.Astronautics;
+import com.encdata.astronautics.config.AstronauticsServerConfig;
 import com.encdata.astronautics.client.sky.BackgroundStarRenderer;
 import com.encdata.astronautics.space.SpaceCatalog;
 import com.encdata.astronautics.space.SpaceConstants;
@@ -111,10 +112,11 @@ public final class CelestialRenderEvents {
 
         float partialTick = deltaTracker.getGameTimeDeltaPartialTick(false);
         double altitude = SpaceConstants.isSpace(level) || usesOrbitalOnlyCustomSky(entity)
-                ? SpaceFlightPhysics.SPACE_ALTITUDE
+                ? AstronauticsServerConfig.INSTANCE.spaceAltitudeBlocks()
                 : CelestialObserver.renderAltitude(entity, partialTick);
         float localAtmosphere = AtmosphereClientEvents.localAtmosphereStrength(entity, altitude);
-        if (altitude < SpaceSkyClient.CELESTIAL_VISIBILITY_START && localAtmosphere <= 0.0f) return;
+        if (altitude < AstronauticsServerConfig.INSTANCE.celestialVisibilityStartBlocks()
+                && localAtmosphere <= 0.0f) return;
 
         float celestialTimeSeconds = (float) (level.getDayTime()
                 + deltaTracker.getGameTimeDeltaPartialTick(false)) / 20.0f;

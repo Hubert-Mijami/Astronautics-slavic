@@ -1,5 +1,6 @@
 package com.encdata.astronautics.space;
 
+import com.encdata.astronautics.config.AstronauticsServerConfig;
 import dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import net.minecraft.core.BlockPos;
@@ -18,8 +19,6 @@ import java.util.Map;
 import java.util.UUID;
 
 public final class ReentrySystem {
-    private static final double END_Y = 5_000.0;
-    private static final double SPACE_ENTRY_RANGE = 1_000.0;
     private static final double MIN_REENTRY_SPEED = 0.15;
     private static final double MIN_INWARD_SPEED = 0.05;
     private static final double DESCENT_SPEED_THRESHOLD = -0.05;
@@ -59,8 +58,8 @@ public final class ReentrySystem {
             Vec3 inward = new Vec3(0.0, -1.0, 0.0);
             double inwardSpeed = velocity.dot(inward);
             double density = atmosphericDensity(level.dimension(), altitude);
-            boolean active = altitude > END_Y
-                    && altitude <= SpaceFlightPhysics.SPACE_ALTITUDE
+            boolean active = altitude > AstronauticsServerConfig.INSTANCE.reentryEndAltitudeBlocks()
+                    && altitude <= AstronauticsServerConfig.INSTANCE.spaceAltitudeBlocks()
                     && inwardSpeed > MIN_INWARD_SPEED
                     && velocity.length() > MIN_REENTRY_SPEED
                     && density > 0.0;
@@ -108,7 +107,7 @@ public final class ReentrySystem {
         double distanceToAtmosphere = nearestDistance - nearestBody.radius() - atmosphereHeight;
         double inwardSpeed = relativeVelocity.dot(inward);
         double density = atmosphericDensity(nearestBody, altitude);
-        boolean active = distanceToAtmosphere <= SPACE_ENTRY_RANGE
+        boolean active = distanceToAtmosphere <= AstronauticsServerConfig.INSTANCE.spaceReentryEntryRange.get()
                 && inwardSpeed > MIN_INWARD_SPEED
                 && relativeVelocity.length() > MIN_REENTRY_SPEED
                 && density > 0.0;
@@ -184,7 +183,7 @@ public final class ReentrySystem {
         SHIPS.put(id, new ShipState(state, tick, geometry));
 
         if (!planet
-                || p.y <= END_Y
+                || p.y <= AstronauticsServerConfig.INSTANCE.reentryEndAltitudeBlocks()
                 || v.y >= DESCENT_SPEED_THRESHOLD
                 || level.getGameTime() % DAMAGE_INTERVAL_TICKS != 0) {
             return;
