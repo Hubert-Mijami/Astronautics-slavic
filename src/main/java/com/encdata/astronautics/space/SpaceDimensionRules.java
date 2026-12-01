@@ -1,6 +1,7 @@
 package com.encdata.astronautics.space;
 
 import com.encdata.astronautics.Astronautics;
+import com.encdata.astronautics.content.items.SpaceSuitItem;
 import com.encdata.astronautics.content.misc.ShipAtmosphereSystem;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -15,6 +16,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.common.util.TriState;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.neoforge.event.entity.living.LivingBreatheEvent;
 import net.neoforged.neoforge.event.level.ChunkEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
@@ -66,6 +68,13 @@ public final class SpaceDimensionRules {
             SpaceFlightPhysics.tickLivingEntity(livingEntity);
             ShipAtmosphereSystem.tickLivingEntity(livingEntity);
         }
+    }
+
+    @SubscribeEvent
+    public static void onLivingBreathe(LivingBreatheEvent event) {
+        LivingEntity entity = event.getEntity();
+        if (entity.level().isClientSide || event.canBreathe() || !SpaceSuitItem.hasSealedSuit(entity)) return;
+        if (SpaceSuitItem.consumeBreathableAir(entity)) event.setCanBreathe(true);
     }
 
     @SubscribeEvent
