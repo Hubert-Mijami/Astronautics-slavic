@@ -40,6 +40,8 @@ public final class AstronauticsServerConfig extends ConfigBase {
             "reentry_end_altitude", "Planet altitude below which reentry damage stops");
     public final ConfigInt spaceReentryEntryRange = i(1_000, 0, MAX_ALTITUDE,
             "space_reentry_entry_range", "Distance from an atmosphere where space reentry can begin");
+    public final ConfigBool disableReentryDamage = b(false,
+            "disable_reentry_damage", "Disable ship block damage caused by reentry");
 
     private AstronauticsServerConfig() {}
 

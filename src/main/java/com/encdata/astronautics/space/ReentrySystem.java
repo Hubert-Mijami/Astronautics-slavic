@@ -182,7 +182,8 @@ public final class ReentrySystem {
         }
         SHIPS.put(id, new ShipState(state, tick, geometry));
 
-        if (!planet
+        if (AstronauticsServerConfig.INSTANCE.disableReentryDamage.get()
+                || !planet
                 || p.y <= AstronauticsServerConfig.INSTANCE.reentryEndAltitudeBlocks()
                 || v.y >= DESCENT_SPEED_THRESHOLD
                 || level.getGameTime() % DAMAGE_INTERVAL_TICKS != 0) {
