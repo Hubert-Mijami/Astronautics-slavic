@@ -1,5 +1,6 @@
 package com.encdata.astronautics.content.blocks.thruster;
 
+import com.simibubi.create.content.equipment.wrench.IWrenchable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.item.context.BlockPlaceContext;
@@ -14,7 +15,7 @@ import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
-public abstract class DirectionalThrusterBlock extends DirectionalBlock implements EntityBlock {
+public abstract class DirectionalThrusterBlock extends DirectionalBlock implements EntityBlock, IWrenchable {
     private static final VoxelShape NORTH_SOUTH_SHAPE = box(1, 1, 0, 15, 15, 16);
     private static final VoxelShape EAST_WEST_SHAPE = box(0, 1, 1, 16, 15, 15);
     private static final VoxelShape UP_DOWN_SHAPE = box(1, 0, 1, 15, 16, 15);

@@ -3,6 +3,7 @@ package com.encdata.astronautics.content.blocks.ship_computer;
 import com.encdata.astronautics.registry.AstronauticsBlockEntities;
 import com.encdata.astronautics.registry.AstronauticsMenus;
 import com.mojang.serialization.MapCodec;
+import com.simibubi.create.content.equipment.wrench.IWrenchable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -18,7 +19,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 
-public final class ShipComputerBlock extends Block implements EntityBlock {
+public final class ShipComputerBlock extends Block implements EntityBlock, IWrenchable {
     public static final MapCodec<ShipComputerBlock> CODEC = simpleCodec(ShipComputerBlock::new);
 
     public ShipComputerBlock(Properties properties) {
