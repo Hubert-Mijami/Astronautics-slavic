@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "astronautics:moon_iron_ore",
+    "astronautics:mars_iron_ore",
+    "astronautics:mercury_iron_ore",
+    "astronautics:venus_coal_ore"
+  ]
+}

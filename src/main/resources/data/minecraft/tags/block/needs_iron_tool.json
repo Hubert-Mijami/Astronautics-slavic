@@ -1,0 +1,14 @@
+{
+  "replace": false,
+  "values": [
+    "astronautics:thruster",
+    "astronautics:reaction_based_thruster",
+    "astronautics:ship_computer",
+    "astronautics:navigation_module",
+    "astronautics:center_of_mass_core",
+    "astronautics:oxygen_distributor",
+    "astronautics:oxygen_compressor",
+    "astronautics:mars_diamond_ore",
+    "astronautics:venus_gold_ore"
+  ]
+}

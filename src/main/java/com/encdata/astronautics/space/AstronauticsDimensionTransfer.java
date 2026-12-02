@@ -6,6 +6,7 @@ import dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle;
 import dev.ryanhcode.sable.api.sublevel.ServerSubLevelContainer;
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
+import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
@@ -148,6 +149,20 @@ public final class AstronauticsDimensionTransfer {
             ServerSubLevelContainer destinationContainer = SubLevelContainer.getContainer(destination);
             if (destinationContainer == null) return false;
 
+            Set<BlockPos> reservedSeats = new HashSet<>();
+            for (DimensionTransferPassengers.Snapshot passenger : passengers) {
+                if (!DimensionTransferSeats.isCreateSeat(passenger.vehicle())) continue;
+                ServerPlayer movedPlayer = destination.getServer().getPlayerList()
+                        .getPlayer(passenger.player().getUUID());
+                if (movedPlayer == null || movedPlayer.level() != destination) continue;
+                ServerSubLevel destinationShip = destinationContainer.getSubLevel(passenger.subLevelId())
+                        instanceof ServerSubLevel serverSubLevel ? serverSubLevel : null;
+                if (destinationShip != null
+                        && DimensionTransferSeats.isValidCreateSeatRide(destination, destinationShip, movedPlayer)) {
+                    reservedSeats.add(movedPlayer.getVehicle().blockPosition());
+                }
+            }
+
             for (DimensionTransferPassengers.Snapshot passenger : passengers) {
                 ServerSubLevel destinationShip = destinationContainer.getSubLevel(passenger.subLevelId())
                         instanceof ServerSubLevel serverSubLevel ? serverSubLevel : null;
@@ -181,12 +196,15 @@ public final class AstronauticsDimensionTransfer {
                 state.saveToPlayer(movedPlayer);
 
                 if (DimensionTransferSeats.isCreateSeat(passenger.vehicle())
-                        && passenger.createSeatPlotOffset() != null) {
+                        && !DimensionTransferSeats.isValidCreateSeatRide(destination, destinationShip, movedPlayer)) {
+                    BlockPos seatPosition = passenger.createSeatPlotOffset() == null ? null
+                            : DimensionTransferGeometry.destinationSeatPosition(
+                                    destinationShip, passenger.createSeatPlotOffset());
                     DimensionTransferSeats.sitOnCreateSeatBlock(destination, destinationShip,
-                            DimensionTransferGeometry.destinationSeatPosition(
-                                    destinationShip, passenger.createSeatPlotOffset()),
-                            movedPlayer, new HashSet<>());
+                            seatPosition, movedPlayer, reservedSeats);
                 }
+
+                SpaceGrids.syncPlayerPosition(movedPlayer);
             }
 
             DimensionTransferTracking.schedule(destination, playerIds);

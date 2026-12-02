@@ -22,6 +22,7 @@ import net.minecraft.network.protocol.game.ClientboundBundlePacket;
 import net.minecraft.network.protocol.game.ClientboundExplodePacket;
 import net.minecraft.network.protocol.game.ClientboundLevelEventPacket;
 import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket;
+import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
 import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.network.protocol.game.ClientboundTeleportEntityPacket;
 import net.minecraft.server.level.ServerLevel;
@@ -44,6 +45,7 @@ import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.OptionalLong;
+import java.util.Set;
 import java.util.function.Supplier;
 
 public final class SpaceGrids {
@@ -102,6 +104,23 @@ public final class SpaceGrids {
         Vec3 velocity = player.getDeltaMovement();
         player.setPos(x, y, z);
         player.connection.teleport(x, y, z, player.getYRot(), player.getXRot(), RelativeMovement.ALL);
+        player.connection.resetPosition();
+        player.setDeltaMovement(velocity);
+    }
+
+    public static void syncPlayerPosition(ServerPlayer player) {
+        Vec3 velocity = player.getDeltaMovement();
+        if (!player.isPassenger()) {
+            SubLevel tracking = Sable.HELPER.getTrackingSubLevel(player);
+            if (tracking != null && tracking.getLevel() == player.level()) {
+                Vec3 local = tracking.logicalPose().transformPositionInverse(player.position());
+                player.connection.send(new ClientboundPlayerPositionPacket(
+                        local.x, local.y, local.z, player.getYRot(), player.getXRot(), Set.of(), -1));
+            } else {
+                player.connection.teleport(player.getX(), player.getY(), player.getZ(),
+                        player.getYRot(), player.getXRot());
+            }
+        }
         player.connection.resetPosition();
         player.setDeltaMovement(velocity);
     }

@@ -29,26 +29,42 @@ final class DimensionTransferSeats {
                 .equals(CREATE_SEAT_ENTITY);
     }
 
+    static boolean isValidCreateSeatRide(ServerLevel level, ServerSubLevel subLevel, ServerPlayer player) {
+        Entity vehicle = player.getVehicle();
+        if (!isCreateSeat(vehicle)) return false;
+
+        BlockPos seatPosition = vehicle.blockPosition();
+        return Sable.HELPER.getContaining(level, seatPosition) == subLevel
+                && isCreateSeatBlock(level, seatPosition);
+    }
+
     static void sitOnCreateSeatBlock(ServerLevel level, ServerSubLevel subLevel,
                                      BlockPos seatPosition, ServerPlayer player,
                                      Set<BlockPos> reservedSeats) {
-        if (reservedSeats.contains(seatPosition)
-                || Sable.HELPER.getContaining(level, seatPosition) != subLevel
-                || !isCreateSeatBlock(level, seatPosition)) {
+        Entity vehicle = player.getVehicle();
+        BlockPos vehiclePosition = isCreateSeat(vehicle) ? vehicle.blockPosition() : null;
+        BlockPos seat = isCreateSeat(vehicle)
+                ? findCreateSeatBlock(level, subLevel, vehiclePosition, 1, reservedSeats)
+                : null;
+        if (seat == null && seatPosition != null) {
+            seat = findCreateSeatBlock(level, subLevel, seatPosition, 1, reservedSeats);
+        }
+        if (seat == null) {
             Astronautics.LOGGER.warn(
                     "Destination Create seat block missing at {} for {}",
-                    seatPosition, player.getGameProfile().getName());
+                    seatPosition == null ? vehiclePosition : seatPosition,
+                    player.getGameProfile().getName());
             return;
         }
         try {
             Class<?> seatBlock = Class.forName(
                     "com.simibubi.create.content.contraptions.actors.seat.SeatBlock");
             seatBlock.getMethod("sitDown", Level.class,
-                    BlockPos.class, Entity.class).invoke(null, level, seatPosition, player);
-            reservedSeats.add(seatPosition);
+                    BlockPos.class, Entity.class).invoke(null, level, seat, player);
+            reservedSeats.add(seat);
         } catch (ReflectiveOperationException exception) {
             Astronautics.LOGGER.warn(
-                    "Could not attach passenger to destination Create seat block {}", seatPosition, exception);
+                    "Could not attach passenger to destination Create seat block {}", seat, exception);
             return;
         }
     }

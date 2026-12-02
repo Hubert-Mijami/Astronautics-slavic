@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "astronautics:lunar_soil",
+    "astronautics:mars_sand",
+    "astronautics:mercury_sediment",
+    "astronautics:sulfur_soil"
+  ]
+}

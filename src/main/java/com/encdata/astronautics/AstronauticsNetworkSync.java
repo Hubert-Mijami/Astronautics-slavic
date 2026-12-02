@@ -7,6 +7,8 @@ import com.encdata.astronautics.content.misc.ShipAtmosphereSystem;
 import com.encdata.astronautics.network.BreathabilitySyncPayload;
 import com.encdata.astronautics.network.GrabPayload;
 import com.encdata.astronautics.network.OrientationPayload;
+import com.encdata.astronautics.network.NavigationAccessPayload;
+import com.encdata.astronautics.network.NavigationControlPayload;
 import com.encdata.astronautics.network.ReentryStatePayload;
 import com.encdata.astronautics.network.ReentryStateStore;
 import com.encdata.astronautics.network.ShipPushPayload;
@@ -74,6 +76,20 @@ public final class AstronauticsNetworkSync {
                 ReentryStatePayload.TYPE,
                 ReentryStatePayload.STREAM_CODEC,
                 (payload, context) -> context.enqueueWork(() -> ReentryStateStore.put(payload)));
+        registrar.playToClient(
+                NavigationAccessPayload.TYPE,
+                NavigationAccessPayload.STREAM_CODEC,
+                (payload, context) -> context.enqueueWork(() ->
+                        com.encdata.astronautics.client.NavigationClientState.set(payload.enabled())));
+        registrar.playToServer(
+                NavigationControlPayload.TYPE,
+                NavigationControlPayload.STREAM_CODEC,
+                (payload, context) -> context.enqueueWork(() -> {
+                    if (context.player() instanceof ServerPlayer player) {
+                        com.encdata.astronautics.content.blocks.navigation_module.NavigationControl
+                                .receive(player, payload);
+                    }
+                }));
         registrar.playToServer(
                 ShipPushPayload.TYPE,
                 ShipPushPayload.STREAM_CODEC,

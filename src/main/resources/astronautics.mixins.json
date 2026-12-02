@@ -71,6 +71,7 @@
     "SpaceGrabFirstPersonMixin",
     "SpaceGrabUseMixin",
     "HandleHoldersAccessor",
-    "SimulatedHandleHoldMixin"
+    "SimulatedHandleHoldMixin",
+    "VeilFramebufferStackMixin"
   ]
 }
