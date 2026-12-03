@@ -57,7 +57,10 @@ public final class AstronauticsBlocks {
 
     public static final Supplier<Block> NAVIGATION_TABLE = BLOCKS.register("navigation_table", () ->
             new NavigationTableBlock(BlockBehaviour.Properties.of()
-                    .strength(3.5F).sound(SoundType.METAL).requiresCorrectToolForDrops()));
+                    .strength(3.5F)
+                    .sound(SoundType.METAL)
+                    .noOcclusion()
+                    .requiresCorrectToolForDrops()));
     public static final Supplier<Item> NAVIGATION_TABLE_ITEM = blockItem("navigation_table", NAVIGATION_TABLE);
 
     public static final Supplier<Block> CENTER_OF_MASS_CORE = BLOCKS.register("center_of_mass_core", () ->

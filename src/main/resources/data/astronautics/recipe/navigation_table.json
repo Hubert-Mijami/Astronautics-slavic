@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "SPS",
+    "OCO",
+    "MIM"
+  ],
+  "key": {
+    "S": { "item": "minecraft:spyglass" },
+    "P": { "item": "create:precision_mechanism" },
+    "O": { "item": "simulated:optical_sensor" },
+    "C": { "item": "create:brass_casing" },
+    "M": { "item": "minecraft:compass" },
+    "I": { "item": "minecraft:iron_ingot" }
+  },
+  "result": { "id": "astronautics:navigation_table", "count": 1 }
+}

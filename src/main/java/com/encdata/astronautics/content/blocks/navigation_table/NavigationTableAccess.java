@@ -4,6 +4,7 @@ import com.encdata.astronautics.Astronautics;
 import com.encdata.astronautics.network.NavigationTableAccessPayload;
 import com.encdata.astronautics.space.SpaceShipIntegration;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
+import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -15,34 +16,55 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 
 @EventBusSubscriber(modid = Astronautics.MOD_ID, bus = EventBusSubscriber.Bus.GAME)
 public final class NavigationTableAccess {
-    private static final long FRESH_MILLIS = 3000L;
-    private static final Map<UUID, Long> SEEN = new ConcurrentHashMap<>();
-    private static final Map<UUID, Boolean> SENT = new HashMap<>();
+    private static final long FRESH_NANOS = TimeUnit.SECONDS.toNanos(3);
+    private static final ConcurrentHashMap<UUID, ConcurrentHashMap<BlockPos, Long>> TABLE_HEARTBEATS =
+            new ConcurrentHashMap<>();
+    private static final Map<UUID, Boolean> LAST_SENT_ACCESS = new HashMap<>();
 
     private NavigationTableAccess() {}
 
-    public static void mark(UUID ship) {
-        SEEN.put(ship, System.currentTimeMillis());
+    public static void mark(UUID ship, BlockPos pos) {
+        TABLE_HEARTBEATS.compute(ship, (ignored, tables) -> {
+            if (tables == null) tables = new ConcurrentHashMap<>();
+            tables.put(pos.immutable(), System.nanoTime());
+            return tables;
+        });
+    }
+
+    public static void unmark(UUID ship, BlockPos pos) {
+        TABLE_HEARTBEATS.computeIfPresent(ship, (ignored, tables) -> {
+            tables.remove(pos);
+            return tables.isEmpty() ? null : tables;
+        });
     }
 
     public static boolean shipHasNavigationTable(UUID ship) {
-        Long seen = SEEN.get(ship);
-        return seen != null && System.currentTimeMillis() - seen <= FRESH_MILLIS;
+        ConcurrentHashMap<BlockPos, Long> tables = TABLE_HEARTBEATS.get(ship);
+        if (tables == null) return false;
+        long now = System.nanoTime();
+        for (long seen : tables.values()) {
+            if (now - seen <= FRESH_NANOS) return true;
+        }
+        return false;
     }
 
     public static void clear() {
-        SEEN.clear();
-        SENT.clear();
+        TABLE_HEARTBEATS.clear();
+        LAST_SENT_ACCESS.clear();
     }
 
     @SubscribeEvent
     public static void onServerTick(ServerTickEvent.Post event) {
         if (event.getServer().getTickCount() % 5 != 0) return;
-        long now = System.currentTimeMillis();
-        SEEN.values().removeIf(seen -> now - seen > 60000L);
+        long now = System.nanoTime();
+        TABLE_HEARTBEATS.keySet().forEach(ship -> TABLE_HEARTBEATS.computeIfPresent(ship, (ignored, tables) -> {
+            tables.entrySet().removeIf(entry -> now - entry.getValue() > FRESH_NANOS);
+            return tables.isEmpty() ? null : tables;
+        }));
         for (ServerPlayer player : event.getServer().getPlayerList().getPlayers()) {
             boolean has = false;
             try {
@@ -52,9 +74,9 @@ public final class NavigationTableAccess {
             } catch (RuntimeException ignored) {
                 has = false;
             }
-            Boolean last = SENT.get(player.getUUID());
+            Boolean last = LAST_SENT_ACCESS.get(player.getUUID());
             if (last == null || last != has) {
-                SENT.put(player.getUUID(), has);
+                LAST_SENT_ACCESS.put(player.getUUID(), has);
                 PacketDistributor.sendToPlayer(player, new NavigationTableAccessPayload(has));
             }
         }
@@ -62,6 +84,6 @@ public final class NavigationTableAccess {
 
     @SubscribeEvent
     public static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
-        SENT.remove(event.getEntity().getUUID());
+        LAST_SENT_ACCESS.remove(event.getEntity().getUUID());
     }
 }

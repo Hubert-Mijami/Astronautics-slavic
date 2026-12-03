@@ -18,12 +18,12 @@ public final class NavigationTableBlockEntity extends BlockEntity implements Blo
     public static void serverTick(Level level, BlockPos pos, BlockState state, NavigationTableBlockEntity table) {
         if (level.getGameTime() % 10L != 0L) return;
         if (Sable.HELPER.getContaining(level, pos) instanceof ServerSubLevel ship) {
-            NavigationTableAccess.mark(ship.getUniqueId());
+            NavigationTableAccess.mark(ship.getUniqueId(), pos);
         }
     }
 
     @Override
     public void sable$physicsTick(ServerSubLevel subLevel, RigidBodyHandle handle, double timeStep) {
-        NavigationTableAccess.mark(subLevel.getUniqueId());
+        NavigationTableAccess.mark(subLevel.getUniqueId(), worldPosition);
     }
 }

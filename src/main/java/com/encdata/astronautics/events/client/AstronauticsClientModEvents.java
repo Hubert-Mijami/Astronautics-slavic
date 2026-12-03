@@ -36,6 +36,7 @@ public final class AstronauticsClientModEvents {
         CelestialRenderEvents.registerVeilHooks();
         PlayerTiltCompat.registerIfPresent();
         event.enqueueWork(() -> {
+            ItemBlockRenderTypes.setRenderLayer(AstronauticsBlocks.NAVIGATION_TABLE.get(), RenderType.cutout());
             ItemBlockRenderTypes.setRenderLayer(AstronauticsBlocks.THRUSTER.get(), RenderType.cutout());
             ItemBlockRenderTypes.setRenderLayer(AstronauticsBlocks.STABILIZING_THRUSTER.get(), RenderType.cutout());
             ItemBlockRenderTypes.setRenderLayer(AstronauticsBlocks.OXYGEN_DISTRIBUTOR.get(), RenderType.cutout());
