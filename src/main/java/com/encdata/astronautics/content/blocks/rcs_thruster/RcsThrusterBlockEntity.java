@@ -29,7 +29,7 @@ public final class RcsThrusterBlockEntity extends FueledThrusterBlockEntity
     public static void serverTick(Level level, RcsThrusterBlockEntity rcs) {
         if (!rcs.updateWarmup()) return;
         boolean active = rcs.isActive();
-        if (active) rcs.emitExhaust(level, 1.0, false);
+        rcs.emitExhaust(level, 1.0, false);
         if (active && ++rcs.fuelTick >= TICKS_PER_SECOND) {
             rcs.consumeFuel();
         }

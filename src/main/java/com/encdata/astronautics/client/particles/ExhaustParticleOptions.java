@@ -2,13 +2,19 @@ package com.encdata.astronautics.client.particles;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleType;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 
-public record ExhaustParticleOptions(ParticleType<ExhaustParticleOptions> type, float scale) implements ParticleOptions {
+public record ExhaustParticleOptions(ParticleType<ExhaustParticleOptions> type, float scale,
+                                    float startupProgress) implements ParticleOptions {
+    public ExhaustParticleOptions(ParticleType<ExhaustParticleOptions> type, float scale) {
+        this(type, scale, 1.0F);
+    }
+
     @Override
     public ParticleType<ExhaustParticleOptions> getType() {
         return type;
@@ -20,10 +26,16 @@ public record ExhaustParticleOptions(ParticleType<ExhaustParticleOptions> type, 
 
         public Type() {
             super(true);
-            this.codec = Codec.FLOAT.fieldOf("scale").xmap(scale -> new ExhaustParticleOptions(this, scale),
-                    ExhaustParticleOptions::scale);
-            this.streamCodec = ByteBufCodecs.FLOAT.map(scale -> new ExhaustParticleOptions(this, scale),
-                    ExhaustParticleOptions::scale).cast();
+            this.codec = RecordCodecBuilder.mapCodec(instance -> instance.group(
+                    Codec.FLOAT.fieldOf("scale").forGetter(ExhaustParticleOptions::scale),
+                    Codec.FLOAT.optionalFieldOf("startup_progress", 1.0F)
+                            .forGetter(ExhaustParticleOptions::startupProgress))
+                    .apply(instance, (scale, startupProgress) ->
+                            new ExhaustParticleOptions(this, scale, startupProgress)));
+            this.streamCodec = StreamCodec.composite(
+                    ByteBufCodecs.FLOAT, ExhaustParticleOptions::scale,
+                    ByteBufCodecs.FLOAT, ExhaustParticleOptions::startupProgress,
+                    (scale, startupProgress) -> new ExhaustParticleOptions(this, scale, startupProgress)).cast();
         }
 
         @Override

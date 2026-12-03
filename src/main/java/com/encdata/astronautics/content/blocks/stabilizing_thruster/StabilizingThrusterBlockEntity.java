@@ -27,7 +27,10 @@ public final class StabilizingThrusterBlockEntity extends FueledThrusterBlockEnt
         }
         double brakingFactor = Math.clamp(thruster.brakingFractionSeconds * TICKS_PER_SECOND, 0.0, 1.0);
         thruster.brakingFractionSeconds = 0.0;
-        if (!thruster.isActive() || !(brakingFactor > 0.0)) return;
+        if (!thruster.isActive() || !(brakingFactor > 0.0)) {
+            thruster.resetExhaustTrail();
+            return;
+        }
         thruster.emitExhaust(level, brakingFactor, true);
         ThrusterFuelData fuel = thruster.fuelData();
 
