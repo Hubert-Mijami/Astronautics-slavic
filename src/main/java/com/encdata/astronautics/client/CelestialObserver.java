@@ -1,7 +1,8 @@
 package com.encdata.astronautics.client;
 
-import com.encdata.astronautics.space.GalaxyData;
 import com.encdata.astronautics.config.AstronauticsServerConfig;
+import com.encdata.astronautics.space.CelestialPositionResolver;
+import com.encdata.astronautics.space.GalaxyData;
 import com.encdata.astronautics.space.SpaceCatalog;
 import com.encdata.astronautics.space.SpaceConstants;
 import com.encdata.astronautics.space.SpaceFlightPhysics;
@@ -37,6 +38,40 @@ final class CelestialObserver {
             grid = SpaceGridAddress.ORIGIN;
         }
         return SpacePosition.normalize(grid, position.x(), position.y(), position.z()).originFrame();
+    }
+
+    static SpacePosition navigationPosition(Entity observer, float partialTick) {
+        Vec3 position = observer.getPosition(partialTick);
+        if (SpaceConstants.isSpace(observer.level())) {
+            SpaceGridAddress grid = SpaceGridClientState.received()
+                    ? SpaceGridClientState.address() : SpaceGridAddress.ORIGIN;
+            return SpacePosition.normalize(grid, position.x, position.y, position.z);
+        }
+
+        var bodyData = SpaceCatalog.bodyForDimension(observer.level().dimension()).orElse(null);
+        if (bodyData == null) {
+            return SpacePosition.normalize(SpaceGridAddress.ORIGIN, position.x, position.y, position.z);
+        }
+
+        SpacePosition bodyPosition = CelestialPositionResolver.resolvePosition(bodyData.id(),
+                SpaceCatalog.galaxies().values(), timeDays(observer.level()));
+        if (bodyPosition == null) {
+            return SpacePosition.normalize(SpaceGridAddress.ORIGIN, position.x, position.y, position.z);
+        }
+
+        double altitude = Math.max(0.0, position.y);
+        int visibilityStart = AstronauticsServerConfig.INSTANCE.celestialVisibilityStartBlocks();
+        if (bodyData.environment().customSkybox()) {
+            if (altitude < visibilityStart) return bodyPosition;
+            int spaceAltitude = AstronauticsServerConfig.INSTANCE.spaceAltitudeBlocks();
+            double progress = visibilityStart >= spaceAltitude ? 1.0
+                    : Math.clamp((altitude - visibilityStart) / (spaceAltitude - visibilityStart), 0.0, 1.0);
+            Vector3f ascentOffset = new Vector3f(0.0f,
+                    (float) (bodyData.radius() + AstronauticsServerConfig.INSTANCE.planetExitClearance.get() * progress), 0.0f);
+            skyOrientation(observer).transformInverse(ascentOffset);
+            return bodyPosition.add(new SpaceVec3(ascentOffset.x, ascentOffset.y, ascentOffset.z));
+        }
+        return bodyPosition.add(new SpaceVec3(position.x, position.y, position.z));
     }
 
     static SpaceVec3 universePosition(Entity observer) {

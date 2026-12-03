@@ -2,10 +2,12 @@ package com.encdata.astronautics.client;
 
 import com.encdata.astronautics.space.CelestialBodyData;
 import com.encdata.astronautics.space.GalaxyData;
+import com.encdata.astronautics.space.SpacePosition;
 import com.encdata.astronautics.space.SpaceVec3;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.world.entity.Entity;
 import org.joml.Quaternionf;
 import org.joml.Matrix4fc;
 import org.joml.Vector3f;
@@ -22,19 +24,24 @@ public final class NavigationCelestialRenderer {
         CelestialBodyRenderer.PIXELS_PER_RADIAN = pixelsPerRadian;
     }
 
-    public static void registerStar(GalaxyData.StarData star, SpaceVec3 position) {
-        CelestialLighting.registerStar(position, position, star, 1.0);
+    public static SpacePosition playerPosition(Entity player, float partialTick) {
+        return CelestialObserver.navigationPosition(player, partialTick);
     }
 
-    public static void registerBody(CelestialBodyData body, SpaceVec3 position) {
-        CelestialLighting.registerOcculter(position, body.radius());
+    public static void registerStar(GalaxyData.StarData star, SpaceVec3 position, double renderScale) {
+        CelestialLighting.registerStar(position, position, star, renderScale);
+    }
+
+    public static void registerBody(CelestialBodyData body, SpaceVec3 position, double renderScale) {
+        CelestialLighting.registerOcculter(position, body.radius() * renderScale);
     }
 
     public static void renderStar(PoseStack poseStack, MultiBufferSource.BufferSource buffers,
                                   GalaxyData.StarData star, SpaceVec3 position, SpaceVec3 observer,
-                                  List<SpaceVec3> suns, Vector3f cameraForward, float timeSeconds) {
-        CelestialAtmosphereRenderer.render(poseStack, buffers, position, star.radius(), star.visual(),
-                observer, suns, 1.0);
+                                  List<SpaceVec3> suns, Vector3f cameraForward, float timeSeconds,
+                                  double renderScale) {
+        CelestialAtmosphereRenderer.render(poseStack, buffers, position, star.radius() * renderScale,
+                star.visual(), observer, suns, renderScale);
         var player = Minecraft.getInstance().player;
         Vector3f direction = new Vector3f((float) (position.x() - observer.x()),
                 (float) (position.y() - observer.y()), (float) (position.z() - observer.z()));
@@ -45,16 +52,16 @@ public final class NavigationCelestialRenderer {
             transmission = AtmosphericLightTransmission.transmittance(player, direction);
         }
         CelestialSunRenderer.render(poseStack, buffers, star, position, observer, false,
-                cameraForward, timeSeconds, transmission, 1.0);
+                cameraForward, timeSeconds, transmission, renderScale);
     }
 
     public static void renderBody(PoseStack poseStack, MultiBufferSource.BufferSource buffers,
                                   CelestialBodyData body, SpaceVec3 position, SpaceVec3 observer,
-                                  List<SpaceVec3> suns, double timeDays) {
+                                  List<SpaceVec3> suns, double timeDays, double renderScale) {
         var visual = body.visual();
-        double radius = body.radius();
+        double radius = body.radius() * renderScale;
         CelestialFeatureRenderer.renderRings(poseStack, buffers, position, radius, visual,
-                observer, suns, timeDays, false, 1.0);
+                observer, suns, timeDays, false, renderScale);
         CelestialSurfaceRenderer.renderBodyPass(poseStack, buffers, position, radius, visual,
                 observer, suns, timeDays, false, false, false);
         if (visual.emissiveTexture().isPresent()) {
@@ -62,14 +69,15 @@ public final class NavigationCelestialRenderer {
                     observer, suns, timeDays, true, false, true);
         }
         CelestialFeatureRenderer.renderCloudLayers(poseStack, buffers, position, radius, visual,
-                observer, suns, timeDays, 1.0);
+                observer, suns, timeDays, renderScale);
         CelestialFeatureRenderer.renderRings(poseStack, buffers, position, radius, visual,
-                observer, suns, timeDays, true, 1.0);
-        CelestialAtmosphereRenderer.render(poseStack, buffers, position, radius, visual,
-                observer, suns, 1.0);
+                observer, suns, timeDays, true, renderScale);
         if (visual.glow()) {
             CelestialSurfaceRenderer.renderBodyPass(poseStack, buffers, position, radius, visual,
                     observer, suns, timeDays, true, true, false);
         }
+        buffers.endBatch();
+        CelestialAtmosphereRenderer.render(poseStack, buffers, position, radius, visual,
+                observer, suns, renderScale);
     }
 }

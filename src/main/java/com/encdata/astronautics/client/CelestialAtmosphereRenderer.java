@@ -35,16 +35,16 @@ final class CelestialAtmosphereRenderer {
                        SpaceVec3 observerSpace, List<SpaceVec3> suns, double renderScale) {
         var atmosphere = visual.atmosphere();
         if (!atmosphere.enabled() || position == null) return;
-        RenderType type = VeilRenderType.get(ResourceLocation.fromNamespaceAndPath(
-                Astronautics.MOD_ID, "celestial_atmosphere"));
-        if (type == null) return;
-        VertexConsumer builder = bufferSource.getBuffer(type);
         SpaceVec3 relative = position.subtract(observerSpace);
         double distance = Math.sqrt(relative.x() * relative.x()
                 + relative.y() * relative.y() + relative.z() * relative.z());
         float shellRadius = (float) Math.max(1.0e-6,
                 radius + (atmosphere.radiusOffset() + 10.0) * renderScale);
         if (distance < 1.0e-5 || shellRadius / distance < 0.00002f) return;
+        String renderType = distance < shellRadius ? "celestial_atmosphere_inside" : "celestial_atmosphere";
+        RenderType type = VeilRenderType.get(ResourceLocation.fromNamespaceAndPath(Astronautics.MOD_ID, renderType));
+        if (type == null) return;
+        VertexConsumer builder = bufferSource.getBuffer(type);
         if (CelestialBodyRenderer.projectedRadiusPixels(shellRadius, distance) < 2.0f) return;
 
         float projectedRadius = CelestialBodyRenderer.projectedRadiusPixels(shellRadius, distance);

@@ -1,8 +1,7 @@
 package com.encdata.astronautics;
 
 import com.encdata.astronautics.content.blocks.center_of_mass_core.CenterOfMassCoreBlockEntity;
-import com.encdata.astronautics.content.blocks.navigation_module.NavigationAccess;
-import com.encdata.astronautics.content.blocks.navigation_module.NavigationControl;
+import com.encdata.astronautics.content.blocks.navigation_table.NavigationTableAccess;
 import com.encdata.astronautics.content.misc.ShipAtmosphereSystem;
 import com.encdata.astronautics.client.AstronauticsClientConfig;
 import com.encdata.astronautics.config.AstronauticsServerConfig;
@@ -108,8 +107,7 @@ public final class Astronautics {
         SpaceShipActivation.reset();
         AstronauticsDimensionTransfer.resetShutdownState();
         AstronauticsNetworkSync.clear();
-        NavigationAccess.clear();
-        NavigationControl.clear();
+        NavigationTableAccess.clear();
         ReentrySystem.clearStates();
         ShipAtmosphereSystem.clear();
         SPACE_RUNTIME.clear();

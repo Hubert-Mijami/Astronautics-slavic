@@ -1,5 +1,6 @@
-package com.encdata.astronautics.content.blocks.navigation_module;
+package com.encdata.astronautics.content.blocks.navigation_table;
 
+import com.encdata.astronautics.registry.AstronauticsBlockEntities;
 import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.InteractionResult;
@@ -10,14 +11,13 @@ import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityTicker;
 import net.minecraft.world.level.block.entity.BlockEntityType;
-import com.encdata.astronautics.registry.AstronauticsBlockEntities;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 
-public final class NavigationModuleBlock extends Block implements EntityBlock {
-    public static final MapCodec<NavigationModuleBlock> CODEC = simpleCodec(NavigationModuleBlock::new);
+public final class NavigationTableBlock extends Block implements EntityBlock {
+    public static final MapCodec<NavigationTableBlock> CODEC = simpleCodec(NavigationTableBlock::new);
 
-    public NavigationModuleBlock(Properties properties) {
+    public NavigationTableBlock(Properties properties) {
         super(properties);
     }
 
@@ -28,15 +28,15 @@ public final class NavigationModuleBlock extends Block implements EntityBlock {
 
     @Override
     public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
-        return new NavigationModuleBlockEntity(pos, state);
+        return new NavigationTableBlockEntity(pos, state);
     }
 
     @Override
     public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state,
                                                                   BlockEntityType<T> type) {
-        if (level.isClientSide || type != AstronauticsBlockEntities.NAVIGATION_MODULE.get()) return null;
-        return (lvl, pos, st, be) -> NavigationModuleBlockEntity.serverTick(
-                lvl, pos, st, (NavigationModuleBlockEntity) be);
+        if (level.isClientSide || type != AstronauticsBlockEntities.NAVIGATION_TABLE.get()) return null;
+        return (lvl, pos, st, be) -> NavigationTableBlockEntity.serverTick(
+                lvl, pos, st, (NavigationTableBlockEntity) be);
     }
 
     @Override

@@ -6,9 +6,8 @@ import com.encdata.astronautics.client.ZeroGOrientation;
 import com.encdata.astronautics.content.misc.ShipAtmosphereSystem;
 import com.encdata.astronautics.network.BreathabilitySyncPayload;
 import com.encdata.astronautics.network.GrabPayload;
+import com.encdata.astronautics.network.NavigationTableAccessPayload;
 import com.encdata.astronautics.network.OrientationPayload;
-import com.encdata.astronautics.network.NavigationAccessPayload;
-import com.encdata.astronautics.network.NavigationControlPayload;
 import com.encdata.astronautics.network.ReentryStatePayload;
 import com.encdata.astronautics.network.ReentryStateStore;
 import com.encdata.astronautics.network.ShipPushPayload;
@@ -16,8 +15,8 @@ import com.encdata.astronautics.network.SpaceGridPoseRebasePayload;
 import com.encdata.astronautics.network.SpaceGridSyncPayload;
 import com.encdata.astronautics.network.UniverseSyncPayload;
 import com.encdata.astronautics.network.UniverseSyncStore;
-import com.encdata.astronautics.space.GalaxyData;
 import com.encdata.astronautics.space.CrewPushes;
+import com.encdata.astronautics.space.GalaxyData;
 import com.encdata.astronautics.space.ReentryState;
 import com.encdata.astronautics.space.ReentrySystem;
 import com.encdata.astronautics.space.SpaceCatalog;
@@ -77,19 +76,10 @@ public final class AstronauticsNetworkSync {
                 ReentryStatePayload.STREAM_CODEC,
                 (payload, context) -> context.enqueueWork(() -> ReentryStateStore.put(payload)));
         registrar.playToClient(
-                NavigationAccessPayload.TYPE,
-                NavigationAccessPayload.STREAM_CODEC,
+                NavigationTableAccessPayload.TYPE,
+                NavigationTableAccessPayload.STREAM_CODEC,
                 (payload, context) -> context.enqueueWork(() ->
                         com.encdata.astronautics.client.NavigationClientState.set(payload.enabled())));
-        registrar.playToServer(
-                NavigationControlPayload.TYPE,
-                NavigationControlPayload.STREAM_CODEC,
-                (payload, context) -> context.enqueueWork(() -> {
-                    if (context.player() instanceof ServerPlayer player) {
-                        com.encdata.astronautics.content.blocks.navigation_module.NavigationControl
-                                .receive(player, payload);
-                    }
-                }));
         registrar.playToServer(
                 ShipPushPayload.TYPE,
                 ShipPushPayload.STREAM_CODEC,

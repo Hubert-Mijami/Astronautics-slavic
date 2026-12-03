@@ -20,6 +20,45 @@ public final class CelestialPositionResolver {
         return null;
     }
 
+    public static SpacePosition resolvePosition(
+            ResourceLocation bodyId,
+            Iterable<GalaxyData> galaxies,
+            double timeDays
+    ) {
+        for (GalaxyData galaxy : galaxies) {
+            SpacePosition position = resolvePosition(bodyId, galaxy, timeDays);
+            if (position != null) return position;
+        }
+        return null;
+    }
+
+    private static SpacePosition resolvePosition(ResourceLocation bodyId, GalaxyData galaxy, double timeDays) {
+        SpacePosition galaxyPosition = SpacePosition.normalize(SpaceGridAddress.ORIGIN,
+                galaxy.position().x(), galaxy.position().y(), galaxy.position().z());
+        double scaledTimeDays = timeDays * galaxy.timeScale();
+        for (GalaxyData.StarData star : galaxy.stars()) {
+            SpacePosition starPosition = galaxyPosition.add(star.position());
+            if (star.id().equals(bodyId)) return starPosition;
+
+            SpacePosition position = findBodyPosition(bodyId, star.bodies(), starPosition, scaledTimeDays);
+            if (position != null) return position;
+        }
+        return null;
+    }
+
+    private static SpacePosition findBodyPosition(ResourceLocation bodyId,
+                                                  Iterable<CelestialBodyData> bodies,
+                                                  SpacePosition parentPosition, double timeDays) {
+        for (CelestialBodyData body : bodies) {
+            SpacePosition position = parentPosition.add(body.positionAt(timeDays));
+            if (body.id().equals(bodyId)) return position;
+
+            SpacePosition nestedPosition = findBodyPosition(bodyId, body.bodies(), position, timeDays);
+            if (nestedPosition != null) return nestedPosition;
+        }
+        return null;
+    }
+
     static SpaceVec3 resolveBody(ResourceLocation bodyId, GalaxyData galaxy, double timeDays) {
         double scaledTimeDays = timeDays * galaxy.timeScale();
         for (GalaxyData.StarData star : galaxy.stars()) {

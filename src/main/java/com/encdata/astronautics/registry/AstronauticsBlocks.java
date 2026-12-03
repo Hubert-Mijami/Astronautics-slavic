@@ -3,8 +3,8 @@ package com.encdata.astronautics.registry;
 import com.encdata.astronautics.Astronautics;
 import com.encdata.astronautics.content.blocks.atmospheric_control.AtmosphericControlUnitBlock;
 import com.encdata.astronautics.content.blocks.center_of_mass_core.CenterOfMassCoreBlock;
+import com.encdata.astronautics.content.blocks.navigation_table.NavigationTableBlock;
 import com.encdata.astronautics.content.blocks.oxygen_compressor.OxygenCompressorBlock;
-import com.encdata.astronautics.content.blocks.navigation_module.NavigationModuleBlock;
 import com.encdata.astronautics.content.blocks.rcs_thruster.RcsThrusterBlock;
 import com.encdata.astronautics.content.blocks.stabilizing_thruster.StabilizingThrusterBlock;
 import com.encdata.astronautics.content.blocks.ship_computer.ShipComputerBlock;
@@ -55,10 +55,10 @@ public final class AstronauticsBlocks {
                     .strength(3.5F).sound(SoundType.METAL).requiresCorrectToolForDrops()));
     public static final Supplier<Item> SHIP_COMPUTER_ITEM = blockItem("ship_computer", SHIP_COMPUTER);
 
-    public static final Supplier<Block> NAVIGATION_MODULE = BLOCKS.register("navigation_module", () ->
-            new NavigationModuleBlock(BlockBehaviour.Properties.of()
+    public static final Supplier<Block> NAVIGATION_TABLE = BLOCKS.register("navigation_table", () ->
+            new NavigationTableBlock(BlockBehaviour.Properties.of()
                     .strength(3.5F).sound(SoundType.METAL).requiresCorrectToolForDrops()));
-    public static final Supplier<Item> NAVIGATION_MODULE_ITEM = blockItem("navigation_module", NAVIGATION_MODULE);
+    public static final Supplier<Item> NAVIGATION_TABLE_ITEM = blockItem("navigation_table", NAVIGATION_TABLE);
 
     public static final Supplier<Block> CENTER_OF_MASS_CORE = BLOCKS.register("center_of_mass_core", () ->
             new CenterOfMassCoreBlock(BlockBehaviour.Properties.of()

@@ -14,9 +14,9 @@ final class NavBall {
             ResourceLocation.fromNamespaceAndPath(Astronautics.MOD_ID, "navball_dynamic");
     private static DynamicTexture texture;
 
-    static final int STABILITY = 0, PROGRADE = 1, RETROGRADE = 2, NORMAL = 3, ANTINORMAL = 4,
-            RADIAL_OUT = 5, RADIAL_IN = 6;
-    static final int[] COLORS = {0xFFFFFFFF, 0xFFFFD23F, 0xFFFFD23F, 0xFFC27CFF, 0xFFC27CFF, 0xFF5CD6FF, 0xFF5CD6FF};
+    static final int PROGRADE = 0, RETROGRADE = 1, NORMAL = 2, ANTINORMAL = 3,
+            RADIAL_OUT = 4, RADIAL_IN = 5;
+    static final int[] COLORS = {0xFFFFD23F, 0xFFFFD23F, 0xFFC27CFF, 0xFFC27CFF, 0xFF5CD6FF, 0xFF5CD6FF};
 
     private static final int OUTLINE = 0xFF0A0C10;
     private static final int CRAFT = 0xFFFF9F1C;
@@ -142,21 +142,6 @@ final class NavBall {
         g.fill(cx - 2 * s, cy - 1, cx + 2 * s, cy + s + 2, OUTLINE);
         g.fill(cx - 2 * s + 1, cy, cx + 2 * s - 1, cy + s + 1, CRAFT);
         g.fill(cx - 1, cy - s - 1, cx + 1, cy, CRAFT);
-    }
-
-    static Vec3 direction(int mode, Vec3 velocity, Vec3 radial) {
-        if (mode == RADIAL_OUT) return radial;
-        if (mode == RADIAL_IN) return radial.scale(-1);
-        if (velocity == null || velocity.length() < 1.0) return null;
-        Vec3 v = velocity.normalize();
-        Vec3 n = radial.cross(v);
-        return switch (mode) {
-            case PROGRADE -> v;
-            case RETROGRADE -> v.scale(-1);
-            case NORMAL -> n.length() > 1.0e-3 ? n.normalize() : null;
-            case ANTINORMAL -> n.length() > 1.0e-3 ? n.normalize().scale(-1) : null;
-            default -> null;
-        };
     }
 
     private static void marker(GuiGraphics g, int cx, int cy, int radius, Vec3 dir,

@@ -1,7 +1,7 @@
-package com.encdata.astronautics.content.blocks.navigation_module;
+package com.encdata.astronautics.content.blocks.navigation_table;
 
 import com.encdata.astronautics.Astronautics;
-import com.encdata.astronautics.network.NavigationAccessPayload;
+import com.encdata.astronautics.network.NavigationTableAccessPayload;
 import com.encdata.astronautics.space.SpaceShipIntegration;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -17,18 +17,18 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 @EventBusSubscriber(modid = Astronautics.MOD_ID, bus = EventBusSubscriber.Bus.GAME)
-public final class NavigationAccess {
+public final class NavigationTableAccess {
     private static final long FRESH_MILLIS = 3000L;
     private static final Map<UUID, Long> SEEN = new ConcurrentHashMap<>();
     private static final Map<UUID, Boolean> SENT = new HashMap<>();
 
-    private NavigationAccess() {}
+    private NavigationTableAccess() {}
 
     public static void mark(UUID ship) {
         SEEN.put(ship, System.currentTimeMillis());
     }
 
-    public static boolean shipHasModule(UUID ship) {
+    public static boolean shipHasNavigationTable(UUID ship) {
         Long seen = SEEN.get(ship);
         return seen != null && System.currentTimeMillis() - seen <= FRESH_MILLIS;
     }
@@ -43,12 +43,11 @@ public final class NavigationAccess {
         if (event.getServer().getTickCount() % 5 != 0) return;
         long now = System.currentTimeMillis();
         SEEN.values().removeIf(seen -> now - seen > 60000L);
-        NavigationControl.expire(now);
         for (ServerPlayer player : event.getServer().getPlayerList().getPlayers()) {
             boolean has = false;
             try {
                 if (SpaceShipIntegration.containing(player) instanceof ServerSubLevel ship) {
-                    has = shipHasModule(ship.getUniqueId());
+                    has = shipHasNavigationTable(ship.getUniqueId());
                 }
             } catch (RuntimeException ignored) {
                 has = false;
@@ -56,7 +55,7 @@ public final class NavigationAccess {
             Boolean last = SENT.get(player.getUUID());
             if (last == null || last != has) {
                 SENT.put(player.getUUID(), has);
-                PacketDistributor.sendToPlayer(player, new NavigationAccessPayload(has));
+                PacketDistributor.sendToPlayer(player, new NavigationTableAccessPayload(has));
             }
         }
     }
