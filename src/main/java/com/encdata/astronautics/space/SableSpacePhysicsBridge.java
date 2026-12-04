@@ -14,10 +14,14 @@ import dev.ryanhcode.sable.sublevel.system.SubLevelPhysicsSystem;
 import net.minecraft.server.level.ServerLevel;
 import org.joml.Vector3d;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
 public final class SableSpacePhysicsBridge {
+    private static final ThreadLocal<GravityScratch> GRAVITY_SCRATCH =
+            ThreadLocal.withInitial(GravityScratch::new);
+
     private SableSpacePhysicsBridge() {}
 
     public static void register() {
@@ -62,28 +66,26 @@ public final class SableSpacePhysicsBridge {
                             AstronauticsForceGroups.CELESTIAL_GRAVITY.get());
 
                     if (centerOfMass != null && shipMassKpg > 0.0) {
-                        Vector3d worldCenter = pose.transformPosition(
-                                new Vector3d(centerOfMass), new Vector3d());
+                        GravityScratch scratch = GRAVITY_SCRATCH.get();
+                        Vector3d worldCenter = pose.transformPosition(centerOfMass, scratch.worldCenter);
                         SpacePosition globalCenter = SpacePosition.normalize(
                                 SpaceGrids.shipGrid(level, subLevel),
                                 worldCenter.x, worldCenter.y, worldCenter.z);
-                        double[] worldGradient = new double[9];
-                        Vector3d worldAcceleration = new Vector3d();
-                        Vector3d worldImpulse = new Vector3d();
-                        Vector3d localImpulse = new Vector3d();
-                        worldAcceleration.zero();
+                        Arrays.fill(scratch.worldGradient, 0.0);
+                        scratch.worldAcceleration.zero();
                         for (CelestialGravity.GravitySource source : gravitySources) {
-                            CelestialGravity.addField(globalCenter, source, worldAcceleration,
-                                    worldGradient);
+                            CelestialGravity.addField(globalCenter, source, scratch.worldAcceleration,
+                                    scratch.worldGradient, scratch.gravityDelta);
                         }
-                        worldAcceleration.mul(shipMassKpg * timeStep, worldImpulse);
-                        pose.transformNormalInverse(worldImpulse, localImpulse);
+                        scratch.worldAcceleration.mul(shipMassKpg * timeStep, scratch.worldImpulse);
+                        Vector3d localImpulse = subLevel.isTrackingIndividualQueuedForces()
+                                ? new Vector3d() : scratch.localImpulse;
+                        pose.transformNormalInverse(scratch.worldImpulse, localImpulse);
                         gravityGroup.applyAndRecordPointForce(centerOfMass, localImpulse);
 
-                        double[] localGradient = toLocalGradient(worldGradient, pose.orientation());
-                        Vector3d torqueImpulse = gravityGradientTorque(
-                                massData, localGradient).mul(timeStep);
-                        gravityGroup.getForceTotal().applyAngularImpulse(torqueImpulse);
+                        toLocalGradient(scratch.worldGradient, pose.orientation(), scratch);
+                        gravityGradientTorque(massData, scratch).mul(timeStep);
+                        gravityGroup.getForceTotal().applyAngularImpulse(scratch.torqueImpulse);
                     }
                     ReentrySystem.damageIfDescending(subLevel, handle);
                 }
@@ -110,48 +112,48 @@ public final class SableSpacePhysicsBridge {
         if (queued != null) queued.reset();
     }
 
-    private static double[] toLocalGradient(double[] worldGradient,
-                                            org.joml.Quaterniondc orientation) {
-        double[] localGradient = new double[9];
-        Vector3d localAxis = new Vector3d();
-        Vector3d worldAxis = new Vector3d();
-        Vector3d worldResult = new Vector3d();
-        Vector3d localResult = new Vector3d();
+    private static void toLocalGradient(double[] worldGradient,
+                                        org.joml.Quaterniondc orientation,
+                                        GravityScratch scratch) {
         for (int column = 0; column < 3; column++) {
             switch (column) {
-                case 0 -> localAxis.set(1.0, 0.0, 0.0);
-                case 1 -> localAxis.set(0.0, 1.0, 0.0);
-                default -> localAxis.set(0.0, 0.0, 1.0);
+                case 0 -> scratch.localAxis.set(1.0, 0.0, 0.0);
+                case 1 -> scratch.localAxis.set(0.0, 1.0, 0.0);
+                default -> scratch.localAxis.set(0.0, 0.0, 1.0);
             }
-            orientation.transform(localAxis, worldAxis);
-            worldResult.set(
-                    worldGradient[0] * worldAxis.x + worldGradient[1] * worldAxis.y
-                            + worldGradient[2] * worldAxis.z,
-                    worldGradient[3] * worldAxis.x + worldGradient[4] * worldAxis.y
-                            + worldGradient[5] * worldAxis.z,
-                    worldGradient[6] * worldAxis.x + worldGradient[7] * worldAxis.y
-                            + worldGradient[8] * worldAxis.z);
-            orientation.transformInverse(worldResult, localResult);
-            localGradient[column] = localResult.x;
-            localGradient[3 + column] = localResult.y;
-            localGradient[6 + column] = localResult.z;
+            orientation.transform(scratch.localAxis, scratch.worldAxis);
+            scratch.worldResult.set(
+                    worldGradient[0] * scratch.worldAxis.x + worldGradient[1] * scratch.worldAxis.y
+                            + worldGradient[2] * scratch.worldAxis.z,
+                    worldGradient[3] * scratch.worldAxis.x + worldGradient[4] * scratch.worldAxis.y
+                            + worldGradient[5] * scratch.worldAxis.z,
+                    worldGradient[6] * scratch.worldAxis.x + worldGradient[7] * scratch.worldAxis.y
+                            + worldGradient[8] * scratch.worldAxis.z);
+            orientation.transformInverse(scratch.worldResult, scratch.localResult);
+            scratch.localGradient[column] = scratch.localResult.x;
+            scratch.localGradient[3 + column] = scratch.localResult.y;
+            scratch.localGradient[6 + column] = scratch.localResult.z;
         }
-        return localGradient;
     }
 
-    private static Vector3d gravityGradientTorque(MassData massData, double[] gradient) {
+    private static Vector3d gravityGradientTorque(MassData massData, GravityScratch scratch) {
         var inertiaTensor = massData.getInertiaTensor();
-        double[][] inertia = {
-                {inertiaTensor.m00(), inertiaTensor.m10(), inertiaTensor.m20()},
-                {inertiaTensor.m01(), inertiaTensor.m11(), inertiaTensor.m21()},
-                {inertiaTensor.m02(), inertiaTensor.m12(), inertiaTensor.m22()}
-        };
-        double halfTrace = (inertia[0][0] + inertia[1][1] + inertia[2][2]) * 0.5;
-        double[][] secondMoment = new double[3][3];
+        double[] inertia = scratch.inertia;
+        inertia[0] = inertiaTensor.m00();
+        inertia[1] = inertiaTensor.m10();
+        inertia[2] = inertiaTensor.m20();
+        inertia[3] = inertiaTensor.m01();
+        inertia[4] = inertiaTensor.m11();
+        inertia[5] = inertiaTensor.m21();
+        inertia[6] = inertiaTensor.m02();
+        inertia[7] = inertiaTensor.m12();
+        inertia[8] = inertiaTensor.m22();
+        double halfTrace = (inertia[0] + inertia[4] + inertia[8]) * 0.5;
+        double[] secondMoment = scratch.secondMoment;
         for (int row = 0; row < 3; row++) {
             for (int column = 0; column < 3; column++) {
-                secondMoment[row][column] = (row == column ? halfTrace : 0.0)
-                        - inertia[row][column];
+                int index = row * 3 + column;
+                secondMoment[index] = (row == column ? halfTrace : 0.0) - inertia[index];
             }
         }
 
@@ -159,14 +161,31 @@ public final class SableSpacePhysicsBridge {
         double torqueY = 0.0;
         double torqueZ = 0.0;
         for (int axis = 0; axis < 3; axis++) {
-            torqueX += secondMoment[1][axis] * gradient[6 + axis]
-                    - secondMoment[2][axis] * gradient[3 + axis];
-            torqueY += secondMoment[2][axis] * gradient[axis]
-                    - secondMoment[0][axis] * gradient[6 + axis];
-            torqueZ += secondMoment[0][axis] * gradient[3 + axis]
-                    - secondMoment[1][axis] * gradient[axis];
+            torqueX += secondMoment[3 + axis] * scratch.localGradient[6 + axis]
+                    - secondMoment[6 + axis] * scratch.localGradient[3 + axis];
+            torqueY += secondMoment[6 + axis] * scratch.localGradient[axis]
+                    - secondMoment[axis] * scratch.localGradient[6 + axis];
+            torqueZ += secondMoment[axis] * scratch.localGradient[3 + axis]
+                    - secondMoment[3 + axis] * scratch.localGradient[axis];
         }
-        return new Vector3d(torqueX, torqueY, torqueZ);
+        return scratch.torqueImpulse.set(torqueX, torqueY, torqueZ);
+    }
+
+    private static final class GravityScratch {
+        private final double[] worldGradient = new double[9];
+        private final double[] localGradient = new double[9];
+        private final double[] inertia = new double[9];
+        private final double[] secondMoment = new double[9];
+        private final Vector3d gravityDelta = new Vector3d();
+        private final Vector3d worldCenter = new Vector3d();
+        private final Vector3d worldAcceleration = new Vector3d();
+        private final Vector3d worldImpulse = new Vector3d();
+        private final Vector3d localImpulse = new Vector3d();
+        private final Vector3d localAxis = new Vector3d();
+        private final Vector3d worldAxis = new Vector3d();
+        private final Vector3d worldResult = new Vector3d();
+        private final Vector3d localResult = new Vector3d();
+        private final Vector3d torqueImpulse = new Vector3d();
     }
 
 }

@@ -198,12 +198,20 @@ public final class AstronauticsNetworkSync {
     private static void syncReentryStatesToPlayers(Iterable<ServerPlayer> players,
                                                    boolean force, long tick) {
         Map<UUID, ReentryState> states = ReentrySystem.states();
+        Map<String, Map<UUID, ReentryState>> statesByDimension = new HashMap<>();
+        for (var entry : states.entrySet()) {
+            statesByDimension.computeIfAbsent(entry.getValue().dimensionId(), ignored -> new HashMap<>())
+                    .put(entry.getKey(), entry.getValue());
+        }
         for (ServerPlayer player : players) {
             String dimensionId = player.level().dimension().location().toString();
-            for (var entry : states.entrySet()) {
-                if (entry.getValue().dimensionId().equals(dimensionId)) {
-                    syncReentryStateTo(player, entry.getKey(), entry.getValue(), force, tick);
-                }
+            Map<UUID, ReentryState> dimensionStates = statesByDimension.getOrDefault(dimensionId, Map.of());
+            Map<UUID, ReentrySync> syncStates = REENTRY_SYNC.computeIfAbsent(
+                    player.getUUID(), ignored -> new HashMap<>());
+            syncStates.keySet().removeIf(shipId -> !dimensionStates.containsKey(shipId));
+            if (syncStates.isEmpty()) REENTRY_SYNC.remove(player.getUUID(), syncStates);
+            for (var entry : dimensionStates.entrySet()) {
+                syncReentryStateTo(player, entry.getKey(), entry.getValue(), force, tick);
             }
         }
     }

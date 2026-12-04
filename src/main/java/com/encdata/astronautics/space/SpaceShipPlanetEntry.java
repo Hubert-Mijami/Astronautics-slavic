@@ -28,11 +28,10 @@ public final class SpaceShipPlanetEntry {
         if (ships.isEmpty()) return;
 
         double timeDays = space.getDayTime() / 24000.0;
-        Map<ResourceLocation, SpaceVec3> bodyPositions = CelestialPositionResolver.resolveAll(
-                SpaceCatalog.galaxies().values(), timeDays);
-        Set<UUID> attempted = new HashSet<>();
+        Map<ResourceLocation, SpaceVec3> bodyPositions = CelestialPositionResolver.resolveAll(timeDays);
+        Set<UUID> attempted = null;
         for (ServerSubLevel ship : ships) {
-            if (ship.isRemoved() || attempted.contains(ship.getUniqueId())) continue;
+            if (ship.isRemoved() || (attempted != null && attempted.contains(ship.getUniqueId()))) continue;
             var bounds = ship.getPlot().getBoundingBox();
             double x = bounds.maxX() - bounds.minX();
             double y = bounds.maxY() - bounds.minY();
@@ -42,10 +41,8 @@ public final class SpaceShipPlanetEntry {
             SpaceVec3 universe = SpaceProjection.shipPosition(ship).originFrame();
             CelestialBodyData nearest = null;
             double nearestDistance = Double.POSITIVE_INFINITY;
-            for (var id : SpaceCatalog.bodyIds()) {
-                var body = SpaceCatalog.body(id).orElse(null);
-                if (body == null || body.dimension().isEmpty()) continue;
-                SpaceVec3 bodyPosition = bodyPositions.get(id);
+            for (CelestialBodyData body : SpaceCatalog.dimensionedBodies()) {
+                SpaceVec3 bodyPosition = bodyPositions.get(body.id());
                 if (bodyPosition == null) continue;
                 double dx = universe.x() - bodyPosition.x();
                 double dy = universe.y() - bodyPosition.y();
@@ -63,6 +60,7 @@ public final class SpaceShipPlanetEntry {
                     Registries.DIMENSION, nearest.dimension().orElseThrow());
             ServerLevel destination = space.getServer().getLevel(destinationKey);
             if (destination == null) continue;
+            if (attempted == null) attempted = new HashSet<>();
             attempted.add(ship.getUniqueId());
             for (var connected : SubLevelHelper.getConnectedChain(ship)) {
                 attempted.add(connected.getUniqueId());

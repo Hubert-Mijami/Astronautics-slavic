@@ -49,10 +49,21 @@ public final class SpaceShipActivation {
     private static long lastActivationScan = Long.MIN_VALUE;
     private static long lastSpatialIndexScan = Long.MIN_VALUE;
     private static volatile long resetGeneration;
+    private static volatile boolean shuttingDown;
     private static volatile Map<Long, List<StoredSubLevelScanner.StoredSubLevel>> storedSpatialIndex = Map.of();
     private static volatile Map<Long, List<ServerSubLevel>> loadedSpatialIndex = Map.of();
 
     private SpaceShipActivation() {}
+
+    public static void start() {
+        reset();
+        shuttingDown = false;
+    }
+
+    public static void beginShutdown() {
+        shuttingDown = true;
+        reset();
+    }
 
     public static void reset() {
         resetGeneration++;
@@ -80,7 +91,7 @@ public final class SpaceShipActivation {
     }
 
     public static void tick(ServerLevel level) {
-        if (!SpaceConstants.isSpace(level)) return;
+        if (shuttingDown || !SpaceConstants.isSpace(level)) return;
 
         long gameTime = level.getGameTime();
         if (gameTime != lastActivationScan
@@ -99,41 +110,45 @@ public final class SpaceShipActivation {
             requestStorageScan(level, container.getHoldingChunkMap().getStorage(), resetGeneration);
         }
 
-        var forceLoaded = container.collectForceLoadedSubLevels();
-        if (lastSpatialIndexScan == Long.MIN_VALUE
-                || gameTime - lastSpatialIndexScan >= SPATIAL_INDEX_INTERVAL) {
+        boolean refreshSpatialIndex = lastSpatialIndexScan == Long.MIN_VALUE
+                || gameTime - lastSpatialIndexScan >= SPATIAL_INDEX_INTERVAL;
+        if (refreshSpatialIndex) {
             loadedSpatialIndex = indexLoadedSubLevels(container);
-            unloadFarLoadedSubLevels(level, container, forceLoaded);
+            unloadFarLoadedSubLevels(level, container, container.collectForceLoadedSubLevels());
             lastSpatialIndexScan = gameTime;
         }
 
-        loadNearbyStoredSubLevels(level, container);
+        loadNearbyStoredSubLevels(level, container, refreshSpatialIndex);
     }
 
-    private static void loadNearbyStoredSubLevels(ServerLevel level, ServerSubLevelContainer container) {
+    private static void loadNearbyStoredSubLevels(ServerLevel level, ServerSubLevelContainer container,
+                                                 boolean refreshHeldSubLevels) {
         SubLevelHoldingChunkMap holdingMap = container.getHoldingChunkMap();
 
         SpaceGridDirectory directory = SpaceGrids.isMainSpace(level) ? SpaceGridDirectory.get(level) : null;
         for (StoredSubLevelScanner.StoredSubLevel stored : nearbyStoredSubLevels(level)) {
-            if (container.getSubLevel(stored.data().uuid()) != null) continue;
+            if (container.getSubLevel(stored.id()) != null) continue;
 
-            Vector3d storedPosition = stored.data().pose().position();
+            Vector3d storedPosition = new Vector3d(stored.x(), stored.y(), stored.z());
             boolean near;
             if (directory != null) {
-                SpacePosition position = storedPosition(level, directory, stored.data().uuid(), storedPosition);
-                near = level.players().stream().anyMatch(player -> isWithinRange(player, position));
+                SpacePosition position = storedPosition(level, directory, stored.id(), storedPosition);
+                near = isAnyPlayerWithinRange(level, position);
             } else {
                 near = isAnyPlayerWithinRange(level, storedPosition);
             }
             if (!near) continue;
 
+            ChunkPos pointerChunk = new ChunkPos(stored.pointerChunkX(), stored.pointerChunkZ());
             SubLevelHoldingChunk loadedChunk = ((SubLevelHoldingChunkMapAccessor) holdingMap)
-                    .astronautics$getOrLoadHoldingChunk(stored.pointer().chunkPos(), false);
-            if (loadedChunk == null || !holds(loadedChunk, stored.data().uuid())) continue;
+                    .astronautics$getOrLoadHoldingChunk(pointerChunk, false);
+            if (loadedChunk == null || !holds(loadedChunk, stored.id())) continue;
 
-            holdingMap.snatchAndLoad(stored.pointer(), stored.data().uuid());
+            holdingMap.snatchAndLoad(stored.pointer(pointerChunk), stored.id());
         }
-        if (directory != null) loadNearbyHeldSubLevels(level, container, holdingMap, directory);
+        if (refreshHeldSubLevels && directory != null) {
+            loadNearbyHeldSubLevels(level, container, holdingMap, directory);
+        }
     }
 
     private static void loadNearbyHeldSubLevels(ServerLevel level, ServerSubLevelContainer container,
@@ -147,7 +162,7 @@ public final class SpaceShipActivation {
                 UUID id = held.data().uuid();
                 if (container.getSubLevel(id) != null) continue;
                 SpacePosition position = storedPosition(level, directory, id, held.data().pose().position());
-                if (level.players().stream().noneMatch(player -> isWithinRange(player, position))) continue;
+                if (!isAnyPlayerWithinRange(level, position)) continue;
                 GlobalSavedSubLevelPointer previous = held.pointer();
                 pointers.add(new GlobalSavedSubLevelPointer(chunk.getChunkPos(),
                         previous == null ? 0 : previous.storageIndex(),
@@ -232,7 +247,7 @@ public final class SpaceShipActivation {
                         storedSpatialIndex.get(ChunkPos.asLong(cellX + dx, cellZ + dz));
                 if (entries == null) continue;
                 for (StoredSubLevelScanner.StoredSubLevel entry : entries) {
-                    if (seen.add(entry.data().uuid())) result.add(entry);
+                    if (seen.add(entry.id())) result.add(entry);
                 }
             }
         }
@@ -251,7 +266,7 @@ public final class SpaceShipActivation {
 
                 Vector3d position = subLevel.logicalPose().position();
                 boolean near = forced.contains(subLevel) || (SpaceGrids.isMainSpace(level)
-                        ? level.players().stream().anyMatch(player -> SpaceProjection.isWithinRange(player, subLevel, UNLOAD_RANGE))
+                        ? isAnyPlayerWithinRange(level, subLevel, UNLOAD_RANGE)
                         : isAnyPlayerWithinRange(level, position));
                 if (near) keepColumns(keptColumns, subLevel);
                 else far.add(subLevel);
@@ -287,19 +302,18 @@ public final class SpaceShipActivation {
         return false;
     }
 
-    private static Map<Long, List<StoredSubLevelScanner.StoredSubLevel>> indexStoredSubLevels(
-            List<StoredSubLevelScanner.StoredSubLevel> entries) {
-        Map<Long, List<StoredSubLevelScanner.StoredSubLevel>> index = new HashMap<>();
-        for (StoredSubLevelScanner.StoredSubLevel entry : entries) {
-            Vector3d position = entry.data().pose().position();
-            index.computeIfAbsent(ChunkPos.asLong(cell(position.x), cell(position.z)), ignored -> new ArrayList<>())
-                    .add(entry);
+    private static boolean isAnyPlayerWithinRange(ServerLevel level, SpacePosition position) {
+        for (ServerPlayer player : level.players()) {
+            if (isWithinRange(player, position)) return true;
         }
-        Map<Long, List<StoredSubLevelScanner.StoredSubLevel>> frozen = new HashMap<>(index.size());
-        for (Map.Entry<Long, List<StoredSubLevelScanner.StoredSubLevel>> entry : index.entrySet()) {
-            frozen.put(entry.getKey(), List.copyOf(entry.getValue()));
+        return false;
+    }
+
+    private static boolean isAnyPlayerWithinRange(ServerLevel level, ServerSubLevel subLevel, double range) {
+        for (ServerPlayer player : level.players()) {
+            if (SpaceProjection.isWithinRange(player, subLevel, range)) return true;
         }
-        return Map.copyOf(frozen);
+        return false;
     }
 
     private static Map<Long, List<ServerSubLevel>> indexLoadedSubLevels(ServerSubLevelContainer container) {
@@ -321,7 +335,8 @@ public final class SpaceShipActivation {
         CompletableFuture
                 .supplyAsync(() -> {
                     try (SubLevelStorage isolatedStorage = new SubLevelStorage(storage.getFolder())) {
-                        return List.copyOf(StoredSubLevelScanner.scan(isolatedStorage));
+                        return StoredSubLevelScanner.scan(isolatedStorage,
+                                () -> generation == resetGeneration, SPATIAL_CELL_BLOCKS);
                     } catch (IOException exception) {
                         throw new RuntimeException(exception);
                     }
@@ -333,12 +348,12 @@ public final class SpaceShipActivation {
                             return;
                         }
                         if (generation != resetGeneration) return;
-                        storedSpatialIndex = indexStoredSubLevels(result);
+                        storedSpatialIndex = result;
                         level.getServer().execute(() -> {
                             if (generation != resetGeneration) return;
                             ServerSubLevelContainer container = SubLevelContainer.getContainer(level);
                             if (container != null) {
-                                loadNearbyStoredSubLevels(level, container);
+                                loadNearbyStoredSubLevels(level, container, true);
                             }
                         });
                     } finally {

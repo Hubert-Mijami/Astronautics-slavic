@@ -6,7 +6,22 @@ import java.util.HashMap;
 import java.util.Map;
 
 public final class CelestialPositionResolver {
+    private static volatile PositionSnapshot cachedPositions;
+
     private CelestialPositionResolver() {}
+
+    public static Map<ResourceLocation, SpaceVec3> resolveAll(double timeDays) {
+        var galaxies = SpaceCatalog.galaxies();
+        long timeBits = Double.doubleToLongBits(timeDays);
+        PositionSnapshot cached = cachedPositions;
+        if (cached != null && cached.galaxies() == galaxies && cached.timeBits() == timeBits) {
+            return cached.positions();
+        }
+
+        Map<ResourceLocation, SpaceVec3> positions = resolveAll(galaxies.values(), timeDays);
+        cachedPositions = new PositionSnapshot(galaxies, timeBits, positions);
+        return positions;
+    }
 
     public static SpaceVec3 resolveBody(
             ResourceLocation bodyId,
@@ -121,4 +136,7 @@ public final class CelestialPositionResolver {
             resolveBodies(body.bodies(), bodyPosition, timeDays, positions);
         }
     }
+
+    private record PositionSnapshot(Map<ResourceLocation, GalaxyData> galaxies, long timeBits,
+                                    Map<ResourceLocation, SpaceVec3> positions) {}
 }

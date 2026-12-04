@@ -21,6 +21,14 @@ public final class SpaceFlightPhysics {
 
     private SpaceFlightPhysics() {}
 
+    public static void removePlayer(UUID playerId) {
+        ROOM_GRACE.remove(playerId);
+    }
+
+    public static void clear() {
+        ROOM_GRACE.clear();
+    }
+
     public static void tickPlayer(Player player) {
         if (SpaceConstants.isSpace(player.level())) {
             if (player.level().isClientSide()) return;

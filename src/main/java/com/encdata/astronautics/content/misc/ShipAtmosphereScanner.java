@@ -6,8 +6,14 @@ import com.encdata.astronautics.space.SpaceCatalog;
 import dev.ryanhcode.sable.companion.math.BoundingBox3ic;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import dev.simulated_team.simulated.content.blocks.docking_connector.DockingConnectorBlock;
+import it.unimi.dsi.fastutil.longs.Long2DoubleMap;
+import it.unimi.dsi.fastutil.longs.Long2DoubleOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongIterator;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import it.unimi.dsi.fastutil.longs.LongSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
@@ -27,6 +33,7 @@ import java.util.TreeSet;
 
 final class ShipAtmosphereScanner {
     private static final int MAX_SCAN_CELLS_PER_SHIP = 131_072;
+    private static final int ROOM_INDEX_THRESHOLD = 8;
     private static final AirTopology EMPTY_AIR = AirTopology.fullAir();
 
     private ShipAtmosphereScanner() {}
@@ -62,7 +69,7 @@ final class ShipAtmosphereScanner {
                 && SpaceCatalog.environmentForDimension(level.dimension()).oxygen();
         ShipAtmosphere atmosphere = scanRooms(level, seeds, previous, null, !ambientOxygen, true);
         if (ambientOxygen) {
-            Set<BlockPos> ambientExteriorCells = new HashSet<>();
+            LongOpenHashSet ambientExteriorCells = new LongOpenHashSet();
             if (previous != null) {
                 for (Compartment oldRoom : previous.rooms()) {
                     if (oldRoom.ambientExterior) ambientExteriorCells.addAll(oldRoom.cells);
@@ -70,8 +77,8 @@ final class ShipAtmosphereScanner {
             }
             for (Compartment room : atmosphere.rooms()) {
                 boolean trappedAmbientAir = previous == null
-                        || room.cells.stream().anyMatch(ambientExteriorCells::contains);
-                if (room.sealed && trappedAmbientAir) room.oxygenMoles = room.targetOxygenMoles();
+                        || room.cells.longStream().anyMatch(ambientExteriorCells::contains);
+                if (room.sealed && trappedAmbientAir) room.setOxygenMoles(room.targetOxygenMoles());
             }
         }
         return atmosphere;
@@ -183,17 +190,17 @@ final class ShipAtmosphereScanner {
                 totalOverlapByOldRoom.put(oldRoom, overlap);
             }
             for (Compartment room : rooms) {
-                Set<BlockPos> previousCells = new HashSet<>();
-                Set<BlockPos> reachableCells = room.reachesExterior ? new HashSet<>(room.cells) : Set.of();
+                LongOpenHashSet previousCells = new LongOpenHashSet();
+                LongSet reachableCells = room.reachesExterior ? new LongOpenHashSet(room.cells) : LongOpenHashSet.of();
                 boolean wasUnsealed = !room.sealed;
-                room.oxygenMoles = 0.0;
+                room.setOxygenMoles(0.0);
                 if (wasUnsealed) room.freeVolumeM3 = 0.0;
                 for (Compartment oldRoom : previous.rooms) {
                     double overlap = room.overlapVolume(oldRoom);
                     double totalOverlap = totalOverlapByOldRoom.get(oldRoom);
                     if (overlap == 0 || totalOverlap == 0) continue;
                     double share = overlap / totalOverlap;
-                    room.oxygenMoles += oldRoom.oxygenMoles * share;
+                    room.setOxygenMoles(room.oxygenMoles + oldRoom.oxygenMoles * share);
                     if (wasUnsealed) {
                         room.freeVolumeM3 += oldRoom.freeVolumeM3 * share;
                         previousCells.addAll(oldRoom.cells);
@@ -201,7 +208,6 @@ final class ShipAtmosphereScanner {
                 }
                 if (wasUnsealed && !previousCells.isEmpty()) {
                     room.cells.retainAll(previousCells);
-                    room.cellVolumes.keySet().retainAll(room.cells);
                     if (room.reachesExterior && room.vacuumOutside) {
                         room.vents.addAll(findVents(level, bounds, room.cells, reachableCells));
                     }
@@ -210,10 +216,10 @@ final class ShipAtmosphereScanner {
             if (bounds == null) {
                 for (Compartment oldRoom : previous.rooms) {
                     if (totalOverlapByOldRoom.get(oldRoom) == 0.0 && oldRoom.oxygenMoles > 0.0
-                            && oldRoom.cells.stream().anyMatch(pos -> !level.hasChunkAt(pos))) {
+                            && oldRoom.cells.longStream().anyMatch(pos -> !level.hasChunkAt(BlockPos.of(pos)))) {
                         Compartment unloaded = new Compartment(oldRoom.cellVolumes, false, false);
                         unloaded.freeVolumeM3 = oldRoom.freeVolumeM3;
-                        unloaded.oxygenMoles = oldRoom.oxygenMoles;
+                        unloaded.setOxygenMoles(oldRoom.oxygenMoles);
                         rooms.add(unloaded);
                     }
                 }
@@ -222,22 +228,23 @@ final class ShipAtmosphereScanner {
         return new ShipAtmosphere(rooms);
     }
 
-    private static List<Vent> findVents(Level level, BoundingBox3ic bounds, Set<BlockPos> previousCells,
-                                        Set<BlockPos> reachableCells) {
+    private static List<Vent> findVents(Level level, BoundingBox3ic bounds, LongSet previousCells,
+                                        LongSet reachableCells) {
         Map<BlockPos, AirTopology> topologies = new java.util.HashMap<>();
         List<Vent> vents = new ArrayList<>();
-        for (BlockPos pos : previousCells) {
+        for (LongIterator iterator = previousCells.iterator(); iterator.hasNext();) {
+            BlockPos pos = BlockPos.of(iterator.nextLong());
             AirTopology inside = topology(level, pos, topologies);
             for (Direction direction : Direction.values()) {
                 BlockPos next = pos.relative(direction);
-                if (previousCells.contains(next)) continue;
+                if (previousCells.contains(next.asLong())) continue;
                 boolean exitsShip = bounds != null && outside(bounds, next);
                 if (exitsShip) {
                     double area = inside.faceArea(direction);
                     if (area > 0.0) vents.add(new Vent(pos, direction, area));
                     continue;
                 }
-                if (!reachableCells.contains(next)) continue;
+                if (!reachableCells.contains(next.asLong())) continue;
                 if (!level.hasChunkAt(next)) continue;
                 AirTopology outside = topology(level, next, topologies);
                 double area = inside.connectedArea(direction, outside);
@@ -250,7 +257,7 @@ final class ShipAtmosphereScanner {
     private static Compartment adjacentRoom(List<Compartment> rooms, Seed seed) {
         for (Start start : seed.starts) {
             for (Compartment room : rooms) {
-                if (room.cells.contains(start.pos)) return room;
+                if (room.cells.contains(start.pos.asLong())) return room;
             }
         }
         return null;
@@ -261,14 +268,14 @@ final class ShipAtmosphereScanner {
         Map<BlockPos, AirTopology> topologies = new java.util.HashMap<>();
         ArrayDeque<AirNode> queue = new ArrayDeque<>();
         Set<AirNode> visited = new HashSet<>();
-        Set<BlockPos> cells = new HashSet<>();
+        LongOpenHashSet cells = new LongOpenHashSet();
         Set<BlockPos> connectors = new HashSet<>();
         Set<BlockPos> walls = new HashSet<>();
         Set<Long> mounted = new HashSet<>();
         boolean sealed = true;
         boolean reachesExterior = false;
         boolean ambientExterior = false;
-        Map<BlockPos, Double> cellVolumes = new java.util.HashMap<>();
+        Long2DoubleOpenHashMap cellVolumes = new Long2DoubleOpenHashMap();
         Map<AirNode, Double> scannedComponents = new java.util.HashMap<>();
         for (Start start : seed.starts) {
             if (bounds != null && outside(bounds, start.pos)
@@ -312,14 +319,15 @@ final class ShipAtmosphereScanner {
             if (current.componentCount == 0) {
                 continue;
             }
-            if (!cells.contains(pos) && remainingCells <= 0) {
+            long packedPos = pos.asLong();
+            if (!cells.contains(packedPos) && remainingCells <= 0) {
                 sealed = false;
                 break;
             }
-            if (cells.add(pos)) remainingCells--;
+            if (cells.add(packedPos)) remainingCells--;
             double volume = current.volume(node.component);
             scannedComponents.put(node, volume);
-            cellVolumes.merge(pos, volume, Double::sum);
+            cellVolumes.addTo(packedPos, volume);
             if (surfaceBoundary && pos.getY() >= level.getHeight(
                     net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE, pos.getX(), pos.getZ())) {
                 sealed = false;
@@ -379,9 +387,9 @@ final class ShipAtmosphereScanner {
     }
 
     private static boolean facesOutOf(Compartment room, BlockPos connector, Direction front) {
-        if (front == null || room.cells.contains(connector.relative(front))) return false;
+        if (front == null || room.cells.contains(connector.relative(front).asLong())) return false;
         for (Direction direction : Direction.values()) {
-            if (direction != front && room.cells.contains(connector.relative(direction))) return true;
+            if (direction != front && room.cells.contains(connector.relative(direction).asLong())) return true;
         }
         return false;
     }
@@ -597,10 +605,53 @@ final class ShipAtmosphereScanner {
 
     record Vent(BlockPos position, Direction direction, double area) {}
 
-    record ShipAtmosphere(List<Compartment> rooms) {
-        Compartment roomAt(BlockPos pos) {
+    static final class ShipAtmosphere {
+        private final List<Compartment> rooms;
+        private final Map<Long, List<Compartment>> roomsByChunk;
+        private long oxygenRevision;
+
+        ShipAtmosphere(List<Compartment> rooms) {
+            this.rooms = rooms;
+            for (Compartment room : rooms) room.atmosphere = this;
+            if (rooms.size() < ROOM_INDEX_THRESHOLD) {
+                roomsByChunk = Map.of();
+                return;
+            }
+
+            Map<Long, List<Compartment>> index = new java.util.HashMap<>();
             for (Compartment room : rooms) {
-                if (room.cells.contains(pos)) return room;
+                Set<Long> chunks = new HashSet<>();
+                for (LongIterator iterator = room.cells.iterator(); iterator.hasNext();) {
+                    BlockPos cell = BlockPos.of(iterator.nextLong());
+                    chunks.add(ChunkPos.asLong(cell.getX() >> 4, cell.getZ() >> 4));
+                }
+                for (long chunk : chunks) {
+                    index.computeIfAbsent(chunk, ignored -> new ArrayList<>()).add(room);
+                }
+            }
+            roomsByChunk = index;
+        }
+
+        List<Compartment> rooms() {
+            return rooms;
+        }
+
+        long oxygenRevision() {
+            return oxygenRevision;
+        }
+
+        Compartment roomAt(BlockPos pos) {
+            if (!roomsByChunk.isEmpty()) {
+                List<Compartment> candidates = roomsByChunk.get(
+                        ChunkPos.asLong(pos.getX() >> 4, pos.getZ() >> 4));
+                if (candidates == null) return null;
+                for (Compartment room : candidates) {
+                    if (room.cells.contains(pos.asLong())) return room;
+                }
+                return null;
+            }
+            for (Compartment room : rooms) {
+                if (room.cells.contains(pos.asLong())) return room;
             }
             return null;
         }
@@ -615,11 +666,12 @@ final class ShipAtmosphereScanner {
 
     static final class Compartment {
         static final double BREATHABLE_OXYGEN_PRESSURE_PA = 16_000.0;
-        final Set<BlockPos> cells;
-        final Map<BlockPos, Double> cellVolumes;
+        final LongSet cells;
+        final Long2DoubleOpenHashMap cellVolumes;
         final Set<Long> distributors = new HashSet<>();
         final Set<Long> ports = new HashSet<>();
         final List<Vent> vents = new ArrayList<>();
+        ShipAtmosphere atmosphere;
         ServerSubLevel ship;
         Map<AirNode, Double> scannedComponents;
         boolean sealed;
@@ -629,11 +681,11 @@ final class ShipAtmosphereScanner {
         double freeVolumeM3;
         double oxygenMoles;
 
-        Compartment(Map<BlockPos, Double> cellVolumes, boolean sealed, boolean reachesExterior) {
+        Compartment(Long2DoubleOpenHashMap cellVolumes, boolean sealed, boolean reachesExterior) {
             this.cellVolumes = cellVolumes;
-            this.cells = new HashSet<>(cellVolumes.keySet());
+            this.cells = cellVolumes.keySet();
             this.sealed = sealed;
-            this.freeVolumeM3 = cellVolumes.values().stream().mapToDouble(Double::doubleValue).sum();
+            for (double volume : cellVolumes.values()) this.freeVolumeM3 += volume;
             this.reachesExterior = reachesExterior;
         }
 
@@ -648,27 +700,32 @@ final class ShipAtmosphereScanner {
                     / (OxygenStorage.GAS_CONSTANT * OxygenStorage.ROOM_TEMPERATURE_K);
         }
 
+        void setOxygenMoles(double value) {
+            if (Double.doubleToLongBits(oxygenMoles) == Double.doubleToLongBits(value)) return;
+            oxygenMoles = value;
+            if (atmosphere != null) atmosphere.oxygenRevision++;
+        }
+
         boolean sharesAirComponent(Compartment other) {
             return other.scannedComponents.keySet().stream().anyMatch(scannedComponents::containsKey);
         }
 
         double overlapVolume(Compartment oldRoom) {
             double volume = 0.0;
-            for (var cell : cellVolumes.entrySet()) {
-                volume += Math.min(cell.getValue(), oldRoom.cellVolumes.getOrDefault(cell.getKey(), 0.0));
+            for (Long2DoubleMap.Entry cell : cellVolumes.long2DoubleEntrySet()) {
+                volume += Math.min(cell.getDoubleValue(), oldRoom.cellVolumes.get(cell.getLongKey()));
             }
             return volume;
         }
 
         void merge(Compartment other) {
-            cells.addAll(other.cells);
             other.scannedComponents.forEach((node, volume) -> {
                 if (scannedComponents.putIfAbsent(node, volume) == null) {
-                    cellVolumes.merge(node.pos(), volume, Double::sum);
+                    cellVolumes.addTo(node.pos().asLong(), volume);
                     freeVolumeM3 += volume;
                 }
             });
-            oxygenMoles += other.oxygenMoles;
+            setOxygenMoles(oxygenMoles + other.oxygenMoles);
             distributors.addAll(other.distributors);
             ports.addAll(other.ports);
             vents.addAll(other.vents);

@@ -22,6 +22,7 @@ import com.encdata.astronautics.space.SpacePosition;
 import com.encdata.astronautics.space.SpaceProjection;
 import com.encdata.astronautics.space.SpaceVec3;
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
+import dev.ryanhcode.sable.companion.math.JOMLConversion;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
@@ -30,7 +31,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.portal.DimensionTransition;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3d;
 
@@ -52,6 +52,7 @@ public final class AstronauticsPlayerTickHandler {
         if (!state.nbtLoaded()) {
             state.loadFromTag(player.getPersistentData().getCompound(SpacePlayerState.PERSISTENT_DATA_KEY));
         }
+        AstronauticsDimensionTransfer.restorePlayerSeat(player);
         if (SpaceConstants.isSpace(level)) {
             var containing = SpaceShipIntegration.containing(player);
             if (!(containing instanceof ServerSubLevel ship)
@@ -76,12 +77,9 @@ public final class AstronauticsPlayerTickHandler {
                     SpaceGridAddress simulationGrid = SpaceGrids.simulationGrid((ServerLevel) level, ship);
                     if (!simulationGrid.equals(SpaceGrids.of(player))) SpaceGrids.set(player, simulationGrid);
                 }
-                var pose = ship.logicalPose().position();
                 state.setShipId(ship.getUniqueId());
-                var local = new Vector3d(
-                        player.getX() - pose.x,
-                        player.getY() - pose.y,
-                        player.getZ() - pose.z);
+                Vector3d local = ship.logicalPose().transformPositionInverse(
+                        JOMLConversion.toJOML(player.position()));
                 state.setLocalPosition(new SpaceVec3(local.x, local.y, local.z));
                 state.setSpacePosition(playerSpacePosition(player, ship, state));
             } else if (state.shipId() != null && SpaceGrids.isMainSpace(level)) {
@@ -150,7 +148,6 @@ public final class AstronauticsPlayerTickHandler {
             SpacePosition logicalDeparture = logicalSpaceExitPosition(player);
             SpaceVec3 departure = new SpaceVec3(
                     logicalDeparture.x(), logicalDeparture.y(), logicalDeparture.z());
-            state.setSpacePosition(logicalDeparture);
             var nearbyShip = SpaceShipIntegration.findLiveShip(player, SpaceConstants.SHIP_SEARCH_DISTANCE);
             if (nearbyShip != null) {
                 if (AstronauticsShipApi.transferShip(
@@ -161,15 +158,11 @@ public final class AstronauticsPlayerTickHandler {
                 }
                 return;
             }
-            player.changeDimension(new DimensionTransition(
-                    spaceLevel,
-                    new Vec3(departure.x(), departure.y(), departure.z()),
-                    Vec3.ZERO,
-                    player.getYRot(),
-                    player.getXRot(),
-                    DimensionTransition.DO_NOTHING
-            ));
-            state.saveToPlayer(player);
+            ServerPlayer moved = AstronauticsDimensionTransfer.changePlayerDimension(
+                    player, spaceLevel, new Vec3(departure.x(), departure.y(), departure.z()));
+            if (moved == null) return;
+            state.setSpacePosition(logicalDeparture);
+            state.saveToPlayer(moved);
             return;
         }
 
@@ -222,6 +215,7 @@ public final class AstronauticsPlayerTickHandler {
         double timeDays = player.serverLevel().getDayTime() / 24000.0;
         SpaceVec3 playerPosition = state.spacePosition().originFrame();
         double playerShipRadius = shipBoundingRadius(player);
+        var bodyPositions = CelestialPositionResolver.resolveAll(timeDays);
         for (int index = lane; index < bodyIds.size(); index += 3) {
             var bodyResult = SpaceCatalog.body(bodyIds.get(index));
             if (bodyResult.isEmpty()) continue;
@@ -229,8 +223,7 @@ public final class AstronauticsPlayerTickHandler {
             var dimension = body.dimension();
             if (dimension.isEmpty()) continue;
 
-            SpaceVec3 bodyPosition = CelestialPositionResolver.resolveBody(
-                    body.id(), SpaceCatalog.galaxies().values(), timeDays);
+            SpaceVec3 bodyPosition = bodyPositions.get(body.id());
             if (bodyPosition == null) continue;
 
             double dx = playerPosition.x() - bodyPosition.x();
@@ -250,11 +243,12 @@ public final class AstronauticsPlayerTickHandler {
                 return AstronauticsShipApi.transferShip(player, destination, planetArrivalPosition(), ship);
             }
 
-            player.changeDimension(new DimensionTransition(destination, planetArrivalPosition().toVec3(), Vec3.ZERO,
-                    player.getYRot(), player.getXRot(), DimensionTransition.DO_NOTHING));
-            player.setNoGravity(false);
+            ServerPlayer moved = AstronauticsDimensionTransfer.changePlayerDimension(
+                    player, destination, planetArrivalPosition().toVec3());
+            if (moved == null) return false;
+            moved.setNoGravity(false);
             state.detachFromShip();
-            state.saveToPlayer(player);
+            state.saveToPlayer(moved);
             return true;
         }
         return false;

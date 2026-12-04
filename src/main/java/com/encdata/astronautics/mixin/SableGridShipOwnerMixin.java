@@ -1,5 +1,7 @@
 package com.encdata.astronautics.mixin;
 
+import com.encdata.astronautics.content.misc.ShipAtmosphereSystem;
+import com.encdata.astronautics.space.AstronauticsDimensionTransfer;
 import com.encdata.astronautics.space.SpaceConstants;
 import com.encdata.astronautics.space.SpaceGridAddress;
 import com.encdata.astronautics.space.SpaceGridDirectory;
@@ -50,8 +52,10 @@ public abstract class SableGridShipOwnerMixin {
     )
     private void astronautics$removeGridOwner(SubLevel subLevel, SubLevelRemovalReason reason, CallbackInfo ci) {
         if (reason != SubLevelRemovalReason.REMOVED || !(subLevel instanceof ServerSubLevel ship)) return;
-        if (!(ship.getLevel() instanceof ServerLevel level)
-                || !level.dimension().equals(SpaceConstants.SPACE_LEVEL)) return;
+        if (AstronauticsDimensionTransfer.isShipTransferInProgress(ship.getUniqueId())) return;
+        if (!(ship.getLevel() instanceof ServerLevel level)) return;
+        ShipAtmosphereSystem.removeShip(level, ship.getUniqueId());
+        if (!level.dimension().equals(SpaceConstants.SPACE_LEVEL)) return;
         SpaceGridDirectory directory = SpaceGridDirectory.get(level);
         SpaceGridAddress address = directory.shipAddress(ship.getUniqueId());
         if (address != null) {

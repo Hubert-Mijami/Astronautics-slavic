@@ -10,12 +10,15 @@ import java.math.MathContext;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import org.joml.Vector3d;
 
 public record SpacePosition(SpaceGridAddress grid, double x, double y, double z) {
     public static final double GRID_SIZE = 6_000_000.0;
     public static final double GRID_HALF_SIZE = GRID_SIZE * 0.5;
     private static final BigDecimal GRID_SIZE_DECIMAL = BigDecimal.valueOf(GRID_SIZE);
     private static final BigDecimal GRID_HALF_SIZE_DECIMAL = BigDecimal.valueOf(GRID_HALF_SIZE);
+    private static final BigInteger MAX_FINITE_GRID_DELTA = BigDecimal.valueOf(Double.MAX_VALUE)
+            .divideToIntegralValue(GRID_SIZE_DECIMAL).toBigInteger().add(BigInteger.ONE);
     private static final Codec<Double> FINITE_DOUBLE = Codec.DOUBLE.flatXmap(
             value -> Double.isFinite(value)
                     ? DataResult.success(value)
@@ -101,29 +104,32 @@ public record SpacePosition(SpaceGridAddress grid, double x, double y, double z)
     }
 
     Optional<SpaceVec3> deltaWithin(SpacePosition other, double maxRange) {
-        if (!Double.isFinite(maxRange) || maxRange < 0.0) return Optional.empty();
+        Vector3d delta = new Vector3d();
+        if (!deltaWithin(other, maxRange, delta)) return Optional.empty();
+        return Optional.of(new SpaceVec3(delta.x, delta.y, delta.z));
+    }
 
-        BigInteger maxGridDelta = BigDecimal.valueOf(maxRange)
-                .divideToIntegralValue(GRID_SIZE_DECIMAL)
-                .toBigInteger()
-                .add(BigInteger.ONE);
+    boolean deltaWithin(SpacePosition other, double maxRange, Vector3d result) {
+        if (!Double.isFinite(maxRange) || maxRange < 0.0) return false;
+
+        BigInteger maxGridDelta = maxRange == Double.MAX_VALUE ? MAX_FINITE_GRID_DELTA
+                : BigDecimal.valueOf(maxRange).divideToIntegralValue(GRID_SIZE_DECIMAL)
+                .toBigInteger().add(BigInteger.ONE);
         BigInteger dxGrid = other.grid.x().subtract(grid.x());
         BigInteger dyGrid = other.grid.y().subtract(grid.y());
         BigInteger dzGrid = other.grid.z().subtract(grid.z());
         if (dxGrid.abs().compareTo(maxGridDelta) > 0
                 || dyGrid.abs().compareTo(maxGridDelta) > 0
-                || dzGrid.abs().compareTo(maxGridDelta) > 0
-                || dxGrid.bitLength() > 53
-                || dyGrid.bitLength() > 53
-                || dzGrid.bitLength() > 53) {
-            return Optional.empty();
+                || dzGrid.abs().compareTo(maxGridDelta) > 0) {
+            return false;
         }
 
         double dx = dxGrid.doubleValue() * GRID_SIZE + other.x - x;
         double dy = dyGrid.doubleValue() * GRID_SIZE + other.y - y;
         double dz = dzGrid.doubleValue() * GRID_SIZE + other.z - z;
-        if (Math.hypot(Math.hypot(dx, dy), dz) > maxRange) return Optional.empty();
-        return Optional.of(new SpaceVec3(dx, dy, dz));
+        if (Math.hypot(Math.hypot(dx, dy), dz) > maxRange) return false;
+        result.set(dx, dy, dz);
+        return true;
     }
 
     public RenderOffset renderOffsetFrom(SpacePosition observer, double renderRange) {

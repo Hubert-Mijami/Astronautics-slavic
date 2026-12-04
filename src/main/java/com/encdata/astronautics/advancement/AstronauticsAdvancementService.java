@@ -4,7 +4,7 @@ import com.encdata.astronautics.Astronautics;
 import com.encdata.astronautics.content.blocks.center_of_mass_core.CenterOfMassCoreBlockEntity;
 import com.encdata.astronautics.content.blocks.rcs_thruster.RcsThrusterBlockEntity;
 import com.encdata.astronautics.content.blocks.stabilizing_thruster.StabilizingThrusterBlockEntity;
-import com.encdata.astronautics.content.blocks.atmospheric_control.AtmosphericControlUnitBlockEntity;
+import com.encdata.astronautics.content.misc.ShipAtmosphereSystem;
 import com.encdata.astronautics.space.SpaceCatalog;
 import com.encdata.astronautics.space.SpaceConstants;
 import com.encdata.astronautics.space.SpaceShipActivation;
@@ -80,16 +80,8 @@ public final class AstronauticsAdvancementService {
     }
 
     private static boolean hasPoweredOxygenOutpost(ServerPlayer player) {
-        Level level = player.level();
-        BlockPos center = player.blockPosition();
-        BlockPos min = center.offset(-OUTPOST_SCAN_RADIUS, -OUTPOST_SCAN_RADIUS, -OUTPOST_SCAN_RADIUS);
-        BlockPos max = center.offset(OUTPOST_SCAN_RADIUS, OUTPOST_SCAN_RADIUS, OUTPOST_SCAN_RADIUS);
-        for (BlockPos pos : BlockPos.betweenClosed(min, max)) {
-            if (!(level.getBlockEntity(pos) instanceof AtmosphericControlUnitBlockEntity distributor)
-                    || !distributor.isPowered() || distributor.oxygenTank().isEmpty()) continue;
-            return true;
-        }
-        return false;
+        return ShipAtmosphereSystem.hasPoweredDistributorNear(
+                player.level(), player.blockPosition(), OUTPOST_SCAN_RADIUS);
     }
 
     private static void grant(ServerPlayer player, String advancement, String criterion) {

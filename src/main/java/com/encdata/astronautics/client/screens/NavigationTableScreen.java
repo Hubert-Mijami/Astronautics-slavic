@@ -51,7 +51,6 @@ public final class NavigationTableScreen extends Screen {
     private static final long MAX_TRANSITION_DURATION_NANOS = 1_500_000_000L;
     private static final int TEXT = 0xFFE8EDF7;
     private static final int DIM = 0xFF8D99B0;
-    private static final int HERE = 0xFF4FD8E8;
 
     private static final class Node {
         private final ResourceLocation id;
@@ -582,7 +581,6 @@ public final class NavigationTableScreen extends Screen {
         double hitRadius = Math.max(6.0, r);
         hits.add(new double[]{index, s[0], s[1], hitRadius});
         if (s[0] < -20 || s[0] > width + 20 || s[1] < -20 || s[1] > height + 20) return;
-        if (node.id().equals(here)) circle(g, s[0], s[1], r + 6.0, HERE);
     }
 
     private void drawPlayerMarker(GuiGraphics g, float partialTick) {
@@ -779,16 +777,6 @@ public final class NavigationTableScreen extends Screen {
         g.pose().scale(scale, scale, 1.0f);
         g.drawString(font, text, 0, 0, color, false);
         g.pose().popPose();
-    }
-
-    private static void circle(GuiGraphics g, double cx, double cy, double r, int color) {
-        int steps = (int) Math.max(24, Math.min(400, r * 5));
-        for (int i = 0; i < steps; i++) {
-            double a = i * Math.PI * 2.0 / steps;
-            int x = (int) Math.round(cx + Math.cos(a) * r);
-            int y = (int) Math.round(cy + Math.sin(a) * r);
-            g.fill(x, y, x + 1, y + 1, color);
-        }
     }
 
     // ----------------------------------------------------------------- input

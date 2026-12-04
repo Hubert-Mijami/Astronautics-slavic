@@ -13,12 +13,20 @@ public final class CelestialGravity {
     private static final double REFERENCE_RADIUS_BLOCKS = 2_000.0;
     private static final double REFERENCE_GRAVITATIONAL_PARAMETER =
             9.81 * REFERENCE_RADIUS_BLOCKS * REFERENCE_RADIUS_BLOCKS;
+    private static volatile CachedSources cachedSources;
 
     private CelestialGravity() {}
 
     public static List<GravitySource> sourcesAtTime(double timeDays) {
+        var galaxies = SpaceCatalog.galaxies();
+        long timeBits = Double.doubleToLongBits(timeDays);
+        CachedSources cached = cachedSources;
+        if (cached != null && cached.galaxies() == galaxies && cached.timeBits() == timeBits) {
+            return cached.sources();
+        }
+
         List<GravitySource> sources = new ArrayList<>();
-        for (GalaxyData galaxy : SpaceCatalog.galaxies().values()) {
+        for (GalaxyData galaxy : galaxies.values()) {
             Map<ResourceLocation, SpaceVec3> positions = CelestialPositionResolver.resolve(galaxy, timeDays);
             for (GalaxyData.StarData star : galaxy.stars()) {
                 addSource(sources, star.id(), positions.get(star.id()), star.radius(),
@@ -26,7 +34,9 @@ public final class CelestialGravity {
                 addBodies(sources, star.bodies(), positions);
             }
         }
-        return List.copyOf(sources);
+        List<GravitySource> result = List.copyOf(sources);
+        cachedSources = new CachedSources(galaxies, timeBits, result);
+        return result;
     }
 
     public static void addField(SpacePosition position, GravitySource source, Vector3d acceleration,
@@ -34,6 +44,12 @@ public final class CelestialGravity {
         SpaceVec3 delta = position.deltaWithin(source.position(), Double.MAX_VALUE).orElse(null);
         if (delta == null) return;
         addField(delta.x(), delta.y(), delta.z(), source, acceleration, gradient);
+    }
+
+    public static void addField(SpacePosition position, GravitySource source, Vector3d acceleration,
+                                double[] gradient, Vector3d delta) {
+        if (!position.deltaWithin(source.position(), Double.MAX_VALUE, delta)) return;
+        addField(delta.x, delta.y, delta.z, source, acceleration, gradient);
     }
 
     public static void addField(Vector3d position, GravitySource source, Vector3d acceleration,
@@ -160,6 +176,9 @@ public final class CelestialGravity {
 
     public record GravitySource(ResourceLocation id, SpacePosition position, SpaceVec3 absolutePosition,
                                 double radius, double massKg, double gravityScale) {}
+
+    private record CachedSources(Map<ResourceLocation, GalaxyData> galaxies, long timeBits,
+                                 List<GravitySource> sources) {}
 
     public record OrbitTarget(Vector3d bodyPosition, Vector3d bodyVelocity,
                               Vector3d radial, double distance, double radius) {}

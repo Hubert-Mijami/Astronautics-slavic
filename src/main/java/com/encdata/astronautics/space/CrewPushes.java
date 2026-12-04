@@ -19,7 +19,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 
 public final class CrewPushes {
     private static final double PLAYER_MASS = 1.0;
@@ -31,7 +30,12 @@ public final class CrewPushes {
 
     private record Budget(long tick, double used) {}
 
-    private static final Map<UUID, List<Push>> PENDING = new ConcurrentHashMap<>();
+    private static final class PendingPushes {
+        private long lastUpdatedTick;
+        private final List<Push> pushes = new ArrayList<>();
+    }
+
+    private static final Map<UUID, PendingPushes> PENDING = new HashMap<>();
     private static final Map<UUID, Budget> BUDGETS = new HashMap<>();
 
     private CrewPushes() {}
@@ -52,8 +56,9 @@ public final class CrewPushes {
 
         Vector3d impulse = new Vector3d(change.x, change.y, change.z).mul(-PLAYER_MASS * TICKS_PER_SECOND);
         ship.logicalPose().orientation().transformInverse(impulse);
-        PENDING.computeIfAbsent(ship.getUniqueId(), id -> new ArrayList<>())
-                .add(new Push(new Vector3d(hold.x, hold.y, hold.z), impulse));
+        PendingPushes pending = PENDING.computeIfAbsent(ship.getUniqueId(), id -> new PendingPushes());
+        pending.lastUpdatedTick = tick;
+        pending.pushes.add(new Push(new Vector3d(hold.x, hold.y, hold.z), impulse));
     }
 
     public static void relayGrab(ServerPlayer player, GrabPayload grab) {
@@ -74,12 +79,16 @@ public final class CrewPushes {
     }
 
     public static void apply(ServerSubLevel ship) {
-        List<Push> pushes = PENDING.remove(ship.getUniqueId());
-        if (pushes == null) return;
+        PendingPushes pending = PENDING.remove(ship.getUniqueId());
+        if (pending == null) return;
         QueuedForceGroup group = ship.getOrCreateQueuedForceGroup(AstronauticsForceGroups.CREW.get());
-        for (Push push : pushes) {
+        for (Push push : pending.pushes) {
             group.applyAndRecordPointForce(push.point(), push.impulse());
         }
+    }
+
+    public static void expire(long tick) {
+        PENDING.values().removeIf(pending -> tick - pending.lastUpdatedTick > 1);
     }
 
     public static void removePlayer(UUID playerId) {

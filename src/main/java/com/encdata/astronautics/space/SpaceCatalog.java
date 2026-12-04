@@ -37,8 +37,10 @@ public final class SpaceCatalog {
             }
         }
         bodyIds.sort(ResourceLocation::compareTo);
+        List<CelestialBodyData> dimensionedBodies = new ArrayList<>(bodiesByDimension.values());
+        dimensionedBodies.sort((first, second) -> first.id().compareTo(second.id()));
         return new CatalogSnapshot(galaxyCopy, Map.copyOf(bodiesById),
-                Map.copyOf(bodiesByDimension), List.copyOf(bodyIds));
+                Map.copyOf(bodiesByDimension), List.copyOf(bodyIds), List.copyOf(dimensionedBodies));
     }
 
     public static Map<ResourceLocation, GalaxyData> galaxies() {
@@ -61,6 +63,10 @@ public final class SpaceCatalog {
 
     public static List<ResourceLocation> bodyIds() {
         return catalog.bodyIds();
+    }
+
+    public static List<CelestialBodyData> dimensionedBodies() {
+        return catalog.dimensionedBodies();
     }
 
     public static PlanetEnvironmentData environmentForDimension(ResourceKey<Level> dimension) {
@@ -95,8 +101,9 @@ public final class SpaceCatalog {
     private record CatalogSnapshot(Map<ResourceLocation, GalaxyData> galaxies,
                                    Map<ResourceLocation, CelestialBodyData> bodiesById,
                                    Map<ResourceLocation, CelestialBodyData> bodiesByDimension,
-                                   List<ResourceLocation> bodyIds) {
+                                   List<ResourceLocation> bodyIds,
+                                   List<CelestialBodyData> dimensionedBodies) {
         private static final CatalogSnapshot EMPTY = new CatalogSnapshot(
-                Map.of(), Map.of(), Map.of(), List.of());
+                Map.of(), Map.of(), Map.of(), List.of(), List.of());
     }
 }

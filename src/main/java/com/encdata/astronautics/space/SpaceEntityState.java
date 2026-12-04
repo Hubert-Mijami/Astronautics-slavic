@@ -2,6 +2,7 @@ package com.encdata.astronautics.space;
 
 import com.encdata.astronautics.Astronautics;
 import net.minecraft.nbt.NbtOps;
+import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 
@@ -62,6 +63,35 @@ public final class SpaceEntityState {
         entity.getPersistentData().put(OWNER_KEY,
                 SpaceGridAddress.CODEC.encodeStart(NbtOps.INSTANCE, grid).getOrThrow());
     }
+
+    static Snapshot snapshot(Entity entity) {
+        var data = entity.getPersistentData();
+        SpaceGrids.Holder holder = (SpaceGrids.Holder) entity;
+        return new Snapshot(copy(data.get(KEY)), copy(data.get(FRAME_KEY)), copy(data.get(OWNER_KEY)),
+                holder.astronautics$grid(), holder.astronautics$positionGrid());
+    }
+
+    static void restore(Entity entity, Snapshot snapshot) {
+        var data = entity.getPersistentData();
+        restoreTag(data, KEY, snapshot.position());
+        restoreTag(data, FRAME_KEY, snapshot.frame());
+        restoreTag(data, OWNER_KEY, snapshot.owner());
+        SpaceGrids.Holder holder = (SpaceGrids.Holder) entity;
+        holder.astronautics$setGrid(snapshot.grid());
+        holder.astronautics$setPositionGrid(snapshot.positionGrid());
+    }
+
+    private static Tag copy(Tag tag) {
+        return tag == null ? null : tag.copy();
+    }
+
+    private static void restoreTag(net.minecraft.nbt.CompoundTag data, String key, Tag value) {
+        if (value == null) data.remove(key);
+        else data.put(key, value.copy());
+    }
+
+    record Snapshot(Tag position, Tag frame, Tag owner,
+                    SpaceGridAddress grid, SpaceGridAddress positionGrid) {}
 
     static SpacePosition storedPosition(Entity entity) {
         return get(entity).orElseGet(() -> {

@@ -24,8 +24,10 @@ import com.encdata.astronautics.space.SpaceGrids;
 import com.encdata.astronautics.space.SpaceRuntime;
 import com.encdata.astronautics.space.SpaceGridAddress;
 import com.encdata.astronautics.space.SpaceGridLevelFactory;
+import com.encdata.astronautics.space.CrewPushes;
 import com.encdata.astronautics.space.SpaceShipActivation;
 import com.encdata.astronautics.space.SpaceShipPlanetEntry;
+import com.encdata.astronautics.space.SpaceFlightPhysics;
 import com.encdata.astronautics.space.SpaceWorldBorderRegistry;
 import com.encdata.astronautics.world.ModDensityFunctions;
 import com.encdata.astronautics.world.ModWorldCarvers;
@@ -94,12 +96,14 @@ public final class Astronautics {
 
     private void onServerStarted(ServerStartedEvent event) {
         ACTIVE_SERVER = event.getServer();
+        SpaceShipActivation.start();
         AstronauticsDimensionTransfer.resetShutdownState();
         SpaceGridLevelFactory.getOrCreate(event.getServer(), SpaceGridAddress.ORIGIN);
     }
 
     private void onServerStopping(ServerStoppingEvent event) {
         AstronauticsDimensionTransfer.beginShutdown();
+        SpaceShipActivation.beginShutdown();
         SpaceGridLevelFactory.flushPending(event.getServer());
     }
 
@@ -110,6 +114,7 @@ public final class Astronautics {
         NavigationTableAccess.clear();
         ReentrySystem.clearStates();
         ShipAtmosphereSystem.clear();
+        SpaceFlightPhysics.clear();
         SPACE_RUNTIME.clear();
         SpaceWorldBorderRegistry.clear();
         ACTIVE_SERVER = null;
@@ -118,6 +123,7 @@ public final class Astronautics {
     private void onLevelUnload(LevelEvent.Unload event) {
         if (!(event.getLevel() instanceof Level level)) return;
         CenterOfMassCoreBlockEntity.unload(level);
+        ShipAtmosphereSystem.clearWorld(level);
         if (SpaceConstants.isSpace(level)) {
             SpaceWorldBorderRegistry.unmark(level.getWorldBorder());
         }
@@ -125,6 +131,7 @@ public final class Astronautics {
 
     private void onServerTick(ServerTickEvent.Post event) {
         MinecraftServer server = event.getServer();
+        CrewPushes.expire(server.getTickCount());
         AstronauticsDimensionTransfer.tick();
         ServerLevel spaceLevel = server.getLevel(SpaceConstants.SPACE_LEVEL);
         if (spaceLevel != null) {
@@ -153,8 +160,8 @@ public final class Astronautics {
 
     private void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
-        if (SpaceConstants.isSpace(player.level())
-                && player.getVehicle() != null) player.stopRiding();
+        AstronauticsDimensionTransfer.savePlayerSeat(player);
+        SpaceFlightPhysics.removePlayer(player.getUUID());
         SPACE_RUNTIME.removePlayer(player.getUUID());
         AstronauticsNetworkSync.removePlayer(player.getUUID());
     }

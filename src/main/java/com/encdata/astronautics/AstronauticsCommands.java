@@ -9,7 +9,6 @@ import com.encdata.astronautics.space.SpaceCatalog;
 import com.encdata.astronautics.space.SpaceConstants;
 import com.encdata.astronautics.space.SpaceGridAddress;
 import com.encdata.astronautics.space.SpacePosition;
-import com.encdata.astronautics.space.SpaceProjection;
 import com.encdata.astronautics.space.SpaceShipIntegration;
 import com.encdata.astronautics.space.SpaceVec3;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
@@ -24,7 +23,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.portal.DimensionTransition;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 
@@ -72,9 +70,8 @@ final class AstronauticsCommands {
                 source.sendFailure(Component.literal("Planet dimension is not available."));
                 return 0;
             }
-            teleport(player, destination, 0.5, AstronauticsServerConfig.INSTANCE.commandPlanetArrivalYBlocks(),
-                    0.5, false);
-            return 1;
+            return teleport(player, destination, 0.5,
+                    AstronauticsServerConfig.INSTANCE.commandPlanetArrivalYBlocks(), 0.5, false) ? 1 : 0;
         }
 
         ServerLevel space = player.server.getLevel(SpaceConstants.SPACE_LEVEL);
@@ -87,22 +84,29 @@ final class AstronauticsCommands {
                     position.x(),
                     position.y() + planetData.radius() + AstronauticsServerConfig.INSTANCE.planetExitClearance.get(),
                     position.z());
-            teleport(player, space, logicalPosition.x(), logicalPosition.y(), logicalPosition.z(), true);
-            var state = Astronautics.SPACE_RUNTIME.addPlayer(player.getUUID());
+            ServerPlayer moved = AstronauticsDimensionTransfer.changePlayerDimension(
+                    player, space, new Vec3(logicalPosition.x(), logicalPosition.y(), logicalPosition.z()));
+            if (moved == null) return 0;
+            moved.setDeltaMovement(Vec3.ZERO);
+            moved.setNoGravity(true);
+            var state = Astronautics.SPACE_RUNTIME.addPlayer(moved.getUUID());
             state.detachFromShip();
             state.setSpacePosition(logicalPosition);
-            state.saveToPlayer(player);
+            state.saveToPlayer(moved);
             return 1;
         }
         source.sendFailure(Component.literal("Could not resolve the planet position."));
         return 0;
     }
 
-    private static void teleport(ServerPlayer player, ServerLevel destination,
-                                 double x, double y, double z, boolean noGravity) {
-        player.teleportTo(destination, x, y, z, player.getYRot(), player.getXRot());
-        player.setDeltaMovement(Vec3.ZERO);
-        player.setNoGravity(noGravity);
+    private static boolean teleport(ServerPlayer player, ServerLevel destination,
+                                    double x, double y, double z, boolean noGravity) {
+        ServerPlayer moved = AstronauticsDimensionTransfer.changePlayerDimension(
+                player, destination, new Vec3(x, y, z));
+        if (moved == null) return false;
+        moved.setDeltaMovement(Vec3.ZERO);
+        moved.setNoGravity(noGravity);
+        return true;
     }
 
     private static int returnToEarth(CommandSourceStack source) {
@@ -117,34 +121,18 @@ final class AstronauticsCommands {
         if (overworld == null) return 0;
 
         var nearbyShip = SpaceShipIntegration.findLiveShip(player, SpaceConstants.SHIP_SEARCH_DISTANCE);
-        SpaceVec3 destinationRoot = returnLocalCoordinate(player, overworld);
+        SpaceVec3 destinationRoot = AstronauticsDimensionTransfer.planetReturnPosition();
         if (nearbyShip != null) {
             return AstronauticsShipApi.transferShip(player, overworld, destinationRoot, nearbyShip) ? 1 : 0;
         }
 
-        player.changeDimension(new DimensionTransition(overworld, destinationRoot.toVec3(), Vec3.ZERO,
-                player.getYRot(), player.getXRot(), DimensionTransition.DO_NOTHING));
+        ServerPlayer moved = AstronauticsDimensionTransfer.changePlayerDimension(
+                player, overworld, destinationRoot.toVec3());
+        if (moved == null) return 0;
         state.detachFromShip();
-        player.setNoGravity(false);
-        state.saveToPlayer(player);
+        moved.setNoGravity(false);
+        state.saveToPlayer(moved);
         return 1;
-    }
-
-    private static SpaceVec3 returnLocalCoordinate(ServerPlayer player, ServerLevel destination) {
-        SpaceVec3 universe = SpaceProjection.observerPosition(player).originFrame();
-        double x = universe.x();
-        double z = universe.z();
-        var body = SpaceCatalog.bodyForDimension(destination.dimension()).orElse(null);
-        if (body != null) {
-            double timeDays = destination.getDayTime() / 24000.0;
-            SpaceVec3 position = CelestialPositionResolver.resolveBody(
-                    body.id(), SpaceCatalog.galaxies().values(), timeDays);
-            if (position != null) {
-                x -= position.x();
-                z -= position.z();
-            }
-        }
-        return new SpaceVec3(x, AstronauticsServerConfig.INSTANCE.planetArrivalYBlocks(), z);
     }
 
     private static int enterSpace(CommandSourceStack source) {
@@ -165,10 +153,13 @@ final class AstronauticsCommands {
             return 1;
         }
 
+        ServerPlayer moved = AstronauticsDimensionTransfer.changePlayerDimension(
+                player, space, new Vec3(departure.x(), departure.y(), departure.z()));
+        if (moved == null) return 0;
         state.setSpacePosition(logicalDeparture);
-        player.teleportTo(space, departure.x(), departure.y(), departure.z(), player.getYRot(), player.getXRot());
-        player.setDeltaMovement(Vec3.ZERO);
-        player.setNoGravity(true);
+        moved.setDeltaMovement(Vec3.ZERO);
+        moved.setNoGravity(true);
+        state.saveToPlayer(moved);
         return 1;
     }
 
