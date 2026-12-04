@@ -47,7 +47,9 @@
     "SpaceGridKnockbackMixin",
     "PlanetFallDamageMixin",
     "SpaceGridPlayerMovementMixin",
-    "SableGridShipQueryMixin"
+    "SableGridShipQueryMixin",
+    "SableInfoPositionMixin",
+    "SableStoragePositionMixin"
   ],
   "client": [
     "LevelRendererMixin",
