@@ -55,6 +55,15 @@ final class DimensionTransferSeats {
         player.getPersistentData().put(RECONNECT_SEAT_KEY, savedSeat);
     }
 
+    static UUID reconnectShipId(ServerPlayer player) {
+        CompoundTag savedSeat = player.getPersistentData().getCompound(RECONNECT_SEAT_KEY);
+        return savedSeat.hasUUID(SHIP_ID_KEY) ? savedSeat.getUUID(SHIP_ID_KEY) : null;
+    }
+
+    static void clearReconnectSeat(ServerPlayer player) {
+        player.getPersistentData().remove(RECONNECT_SEAT_KEY);
+    }
+
     static void restoreReconnectSeat(ServerPlayer player) {
         CompoundTag savedSeat = player.getPersistentData().getCompound(RECONNECT_SEAT_KEY);
         if (savedSeat.isEmpty()) return;

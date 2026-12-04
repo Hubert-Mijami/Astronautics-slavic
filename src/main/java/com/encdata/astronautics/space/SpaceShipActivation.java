@@ -51,6 +51,8 @@ public final class SpaceShipActivation {
     private static volatile long resetGeneration;
     private static volatile boolean shuttingDown;
     private static volatile Map<Long, List<StoredSubLevelScanner.StoredSubLevel>> storedSpatialIndex = Map.of();
+    private static volatile Map<UUID, StoredSubLevelScanner.StoredSubLevel> storedShipsById = Map.of();
+    private static volatile boolean storageIndexReady;
     private static volatile Map<Long, List<ServerSubLevel>> loadedSpatialIndex = Map.of();
 
     private SpaceShipActivation() {}
@@ -71,7 +73,36 @@ public final class SpaceShipActivation {
         lastActivationScan = Long.MIN_VALUE;
         lastSpatialIndexScan = Long.MIN_VALUE;
         storedSpatialIndex = Map.of();
+        storedShipsById = Map.of();
+        storageIndexReady = false;
         loadedSpatialIndex = Map.of();
+    }
+
+    public static boolean storageIndexReady() {
+        return storageIndexReady;
+    }
+
+    public static ServerSubLevel findOrLoadShip(ServerLevel level, UUID id) {
+        ServerSubLevelContainer container = SubLevelContainer.getContainer(level);
+        if (container == null) return null;
+        if (container.getSubLevel(id) instanceof ServerSubLevel ship && !ship.isRemoved()) return ship;
+
+        SubLevelHoldingChunkMap holdingMap = container.getHoldingChunkMap();
+        HoldingSubLevel held = holdingMap.getHoldingSubLevel(id);
+        if (held != null && held.pointer() != null) {
+            holdingMap.snatchAndLoad(held.pointer(), id);
+            if (container.getSubLevel(id) instanceof ServerSubLevel ship && !ship.isRemoved()) return ship;
+        }
+
+        StoredSubLevelScanner.StoredSubLevel stored = storedShipsById.get(id);
+        if (stored == null) return null;
+
+        ChunkPos pointerChunk = new ChunkPos(stored.pointerChunkX(), stored.pointerChunkZ());
+        SubLevelHoldingChunk loadedChunk = ((SubLevelHoldingChunkMapAccessor) holdingMap)
+                .astronautics$getOrLoadHoldingChunk(pointerChunk, false);
+        if (loadedChunk == null || !holds(loadedChunk, id)) return null;
+        holdingMap.snatchAndLoad(stored.pointer(pointerChunk), id);
+        return container.getSubLevel(id) instanceof ServerSubLevel ship && !ship.isRemoved() ? ship : null;
     }
 
     public static boolean isWithinRange(ServerPlayer player, SubLevel subLevel) {
@@ -344,11 +375,18 @@ public final class SpaceShipActivation {
                 .whenComplete((result, error) -> {
                     try {
                         if (error != null) {
+                            if (generation == resetGeneration) storageIndexReady = true;
                             Astronautics.LOGGER.warn("Unable to refresh the asynchronous space ship storage index", error);
                             return;
                         }
                         if (generation != resetGeneration) return;
                         storedSpatialIndex = result;
+                        Map<UUID, StoredSubLevelScanner.StoredSubLevel> byId = new HashMap<>();
+                        for (List<StoredSubLevelScanner.StoredSubLevel> entries : result.values()) {
+                            for (StoredSubLevelScanner.StoredSubLevel entry : entries) byId.put(entry.id(), entry);
+                        }
+                        storedShipsById = Map.copyOf(byId);
+                        storageIndexReady = true;
                         level.getServer().execute(() -> {
                             if (generation != resetGeneration) return;
                             ServerSubLevelContainer container = SubLevelContainer.getContainer(level);

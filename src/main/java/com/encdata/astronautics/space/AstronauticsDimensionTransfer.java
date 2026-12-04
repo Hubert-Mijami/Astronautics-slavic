@@ -61,6 +61,14 @@ public final class AstronauticsDimensionTransfer {
         DimensionTransferSeats.restoreReconnectSeat(player);
     }
 
+    public static UUID reconnectSeatShipId(ServerPlayer player) {
+        return DimensionTransferSeats.reconnectShipId(player);
+    }
+
+    public static void clearReconnectSeat(ServerPlayer player) {
+        DimensionTransferSeats.clearReconnectSeat(player);
+    }
+
     public static SpaceVec3 planetReturnPosition() {
         return new SpaceVec3(0.0, AstronauticsServerConfig.INSTANCE.planetArrivalYBlocks(), 0.0);
     }
