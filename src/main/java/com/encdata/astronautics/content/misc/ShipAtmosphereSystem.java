@@ -3,6 +3,7 @@ package com.encdata.astronautics.content.misc;
 import com.encdata.astronautics.content.blocks.atmospheric_control.AtmosphericControlUnitBlockEntity;
 import com.encdata.astronautics.content.items.SpaceSuitItem;
 import com.encdata.astronautics.registry.AstronauticsDamageSources;
+import com.encdata.astronautics.registry.client.AstronauticsParticles;
 import com.encdata.astronautics.space.SpaceGrids;
 import com.encdata.astronautics.space.SpaceCatalog;
 import com.encdata.astronautics.space.SpaceConstants;
@@ -11,8 +12,12 @@ import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import dev.simulated_team.simulated.content.blocks.docking_connector.DockingConnectorBlockEntity;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -29,9 +34,12 @@ import java.util.Set;
 import java.util.UUID;
 
 public final class ShipAtmosphereSystem {
-    private static final int DISTRIBUTOR_TRANSFER_PER_TICK = 1;
-    private static final int DISTRIBUTOR_TRANSFER_INTERVAL = 20;
-    private static final double BREATHING_CONSUMPTION = 0.5;
+    private static final int DISTRIBUTOR_TRANSFER_INTERVAL = 40;
+    private static final double GAS_STEP_SECONDS = 1.0 / 20.0;
+    private static final double OXYGEN_MOLAR_MASS_KG = 0.0319988;
+    private static final double OXYGEN_GAMMA = 1.4;
+    private static final double DISCHARGE_COEFFICIENT = 0.8;
+    private static final int MAX_LEAK_PARTICLES_PER_TICK = 4;
     private static final Map<UUID, ShipAtmosphereScanner.ShipAtmosphere> ATMOSPHERES = new HashMap<>();
     private static final Map<UUID, Map<Long, ShipAtmosphereScanner.UnitRef>> UNITS = new HashMap<>();
     private static final Set<UUID> DIRTY_SHIPS = new HashSet<>();
@@ -85,8 +93,12 @@ public final class ShipAtmosphereSystem {
     public static void invalidate(Level level, BlockPos pos) {
         if (level.isClientSide) return;
         var subLevel = Sable.HELPER.getContaining(level, pos);
-        if (subLevel instanceof ServerSubLevel serverSubLevel) DIRTY_SHIPS.add(serverSubLevel.getUniqueId());
-        else markWorldDirtyNear(level, pos);
+        if (subLevel instanceof ServerSubLevel ship) {
+            UUID id = ship.getUniqueId();
+            if (UNITS.containsKey(id) || DOCKED.containsKey(id)) DIRTY_SHIPS.add(id);
+        } else {
+            markWorldDirtyNear(level, pos);
+        }
     }
 
     public static void onWorldChunkLoaded(Level level, ChunkPos chunkPos) {
@@ -113,12 +125,16 @@ public final class ShipAtmosphereSystem {
         updateAtmospheres(gameTime);
         removeInactiveWorldUnits();
         updateWorldAtmospheres(gameTime);
-        ATMOSPHERES.keySet().removeIf(id -> !UNITS.containsKey(id));
-        shareThroughDocks();
+        ATMOSPHERES.entrySet().removeIf(entry -> {
+            if (UNITS.containsKey(entry.getKey())) return false;
+            detach(entry.getValue());
+            return true;
+        });
+        shareThroughDocks(gameTime);
         DIRTY_SHIPS.removeIf(id -> !UNITS.containsKey(id) && !DOCKED.containsKey(id));
     }
 
-    private static void shareThroughDocks() {
+    private static void shareThroughDocks(long gameTime) {
         List<Link> links = new ArrayList<>();
         Map<UUID, ServerSubLevel> dockedShips = new HashMap<>();
         Map<UUID, Set<Long>> dockedPorts = new HashMap<>();
@@ -145,14 +161,19 @@ public final class ShipAtmosphereSystem {
             }
         }
 
-        DOCKED.keySet().retainAll(dockedShips.keySet());
+        DOCKED.entrySet().removeIf(entry -> {
+            if (dockedShips.containsKey(entry.getKey())) return false;
+            if (ATMOSPHERES.get(entry.getKey()) != entry.getValue().atmosphere()) detach(entry.getValue().atmosphere());
+            return true;
+        });
         for (var entry : dockedShips.entrySet()) {
             UUID id = entry.getKey();
             Set<Long> ports = dockedPorts.get(id);
             Docked previous = DOCKED.get(id);
             if (DIRTY_SHIPS.remove(id) || previous == null || !previous.ports().equals(ports)) {
                 ShipAtmosphereScanner.ShipAtmosphere atmosphere = ShipAtmosphereScanner.scanFromPorts(
-                        entry.getValue(), ports, previous == null ? null : previous.atmosphere());
+                        entry.getValue(), ports, savedShip(entry.getValue(), id,
+                                previous == null ? null : previous.atmosphere()));
                 DOCKED.put(id, new Docked(entry.getValue(), ports, atmosphere));
             }
         }
@@ -166,6 +187,14 @@ public final class ShipAtmosphereSystem {
         Map<ShipAtmosphereScanner.Compartment, List<ShipAtmosphereScanner.Compartment>> members = new HashMap<>();
         for (ShipAtmosphereScanner.Compartment room : new ArrayList<>(groups.keySet())) {
             members.computeIfAbsent(root(groups, room), key -> new ArrayList<>()).add(room);
+        }
+        for (var entry : DOCKED.entrySet()) {
+            Docked docked = entry.getValue();
+            RoomAtmosphereData.get((ServerLevel) docked.ship().getLevel())
+                    .track(entry.getKey().toString(), docked.atmosphere());
+            for (ShipAtmosphereScanner.Compartment room : docked.atmosphere().rooms()) {
+                ventToVacuum(room, room.ship == null ? null : room.ship.getLevel(), gameTime);
+            }
         }
         for (List<ShipAtmosphereScanner.Compartment> group : members.values()) equalize(group);
     }
@@ -187,16 +216,14 @@ public final class ShipAtmosphereSystem {
     }
 
     private static void equalize(List<ShipAtmosphereScanner.Compartment> group) {
-        boolean sealed = true;
         double oxygen = 0.0;
         double capacity = 0.0;
         for (ShipAtmosphereScanner.Compartment room : group) {
-            sealed &= room.sealed;
-            oxygen += room.oxygen;
-            capacity += room.capacity();
+            oxygen += room.oxygenMoles;
+            capacity += room.freeVolumeM3;
         }
         for (ShipAtmosphereScanner.Compartment room : group) {
-            room.oxygen = sealed && capacity > 0.0 ? oxygen * room.capacity() / capacity : 0.0;
+            room.oxygenMoles = capacity > 0.0 ? oxygen * room.freeVolumeM3 / capacity : 0.0;
         }
     }
 
@@ -205,6 +232,15 @@ public final class ShipAtmosphereSystem {
         if (atmosphere != null) return atmosphere;
         Docked docked = DOCKED.get(ship);
         return docked == null ? null : docked.atmosphere();
+    }
+
+    private static ShipAtmosphereScanner.ShipAtmosphere savedShip(ServerSubLevel ship, UUID id,
+                                                                  ShipAtmosphereScanner.ShipAtmosphere current) {
+        return current != null ? current : RoomAtmosphereData.get((ServerLevel) ship.getLevel()).get(id.toString());
+    }
+
+    private static void detach(ShipAtmosphereScanner.ShipAtmosphere atmosphere) {
+        for (var room : atmosphere.rooms()) room.ship = null;
     }
 
     private static void removeInactiveUnits() {
@@ -223,17 +259,18 @@ public final class ShipAtmosphereSystem {
     }
 
     private static void updateAtmospheres(long gameTime) {
-        boolean transferTick = gameTime % DISTRIBUTOR_TRANSFER_INTERVAL == 0;
         for (var entry : UNITS.entrySet()) {
             UUID id = entry.getKey();
             Map<Long, ShipAtmosphereScanner.UnitRef> refs = entry.getValue();
+            ServerSubLevel ship = refs.values().iterator().next().subLevel();
             ShipAtmosphereScanner.ShipAtmosphere previous = ATMOSPHERES.get(id);
             ShipAtmosphereScanner.ShipAtmosphere atmosphere = DIRTY_SHIPS.remove(id) || previous == null
-                    ? ShipAtmosphereScanner.scanRooms(refs, previous)
+                    ? ShipAtmosphereScanner.scanRooms(refs, savedShip(ship, id, previous))
                     : previous;
             ATMOSPHERES.put(id, atmosphere);
+            RoomAtmosphereData.get((ServerLevel) ship.getLevel()).track(id.toString(), atmosphere);
             for (ShipAtmosphereScanner.Compartment room : atmosphere.rooms()) {
-                updateShipCompartmentOxygen(room, refs, transferTick);
+                updateShipCompartmentOxygen(room, refs, gameTime);
             }
         }
     }
@@ -252,24 +289,39 @@ public final class ShipAtmosphereSystem {
     }
 
     private static void updateWorldAtmospheres(long gameTime) {
-        boolean transferTick = gameTime % DISTRIBUTOR_TRANSFER_INTERVAL == 0;
         for (var entry : WORLD_UNITS.entrySet()) {
             Level level = entry.getKey();
             Map<Long, AtmosphericControlUnitBlockEntity> units = entry.getValue();
             ShipAtmosphereScanner.ShipAtmosphere atmosphere = WORLD_ATMOSPHERES.get(level);
             if (DIRTY_WORLDS.remove(level) || atmosphere == null) {
+                if (atmosphere == null) atmosphere = RoomAtmosphereData.get((ServerLevel) level)
+                        .get(level.dimension().location().toString());
                 atmosphere = ShipAtmosphereScanner.scanWorldRooms(level, units, atmosphere);
                 WORLD_ATMOSPHERES.put(level, atmosphere);
             }
+            RoomAtmosphereData.get((ServerLevel) level).track(level.dimension().location().toString(), atmosphere);
             for (ShipAtmosphereScanner.Compartment room : atmosphere.rooms()) {
-                updateWorldCompartmentOxygen(room, units, transferTick);
+                updateWorldCompartmentOxygen(room, units, level, gameTime);
             }
         }
     }
 
     private static void markWorldDirtyNear(Level level, BlockPos changedPos) {
         Map<Long, AtmosphericControlUnitBlockEntity> units = WORLD_UNITS.get(level);
-        if (units == null) return;
+        if (units == null || DIRTY_WORLDS.contains(level)) return;
+        var atmosphere = WORLD_ATMOSPHERES.get(level);
+        if (atmosphere != null) {
+            if (atmosphere.roomAt(changedPos) != null) {
+                DIRTY_WORLDS.add(level);
+                return;
+            }
+            for (Direction direction : Direction.values()) {
+                if (atmosphere.roomAt(changedPos.relative(direction)) != null) {
+                    DIRTY_WORLDS.add(level);
+                    return;
+                }
+            }
+        }
         for (AtmosphericControlUnitBlockEntity unit : units.values()) {
             BlockPos unitPos = unit.getBlockPos();
             if (Math.abs(unitPos.getX() - changedPos.getX()) <= 64
@@ -283,39 +335,99 @@ public final class ShipAtmosphereSystem {
 
     private static void updateShipCompartmentOxygen(ShipAtmosphereScanner.Compartment room,
                                                     Map<Long, ShipAtmosphereScanner.UnitRef> refs,
-                                                    boolean transferTick) {
+                                                    long gameTime) {
+        Level level = room.ship == null ? null : room.ship.getLevel();
         updateCompartmentOxygen(room, position -> {
             ShipAtmosphereScanner.UnitRef ref = refs.get(position);
             return ref == null ? null : ref.unit();
-        }, transferTick);
+        }, level, gameTime);
     }
 
     private static void updateWorldCompartmentOxygen(ShipAtmosphereScanner.Compartment room,
                                                      Map<Long, AtmosphericControlUnitBlockEntity> distributors,
-                                                     boolean transferTick) {
-        updateCompartmentOxygen(room, distributors::get, transferTick);
+                                                     Level level, long gameTime) {
+        updateCompartmentOxygen(room, distributors::get, level, gameTime);
     }
 
     private static void updateCompartmentOxygen(ShipAtmosphereScanner.Compartment room,
                                                 java.util.function.LongFunction<AtmosphericControlUnitBlockEntity> distributorAt,
-                                                boolean transferTick) {
+                                                Level level, long gameTime) {
         if (!room.sealed) {
-            room.oxygen = 0.0;
-            return;
+            ventToVacuum(room, level, gameTime);
+            if (room.vents.isEmpty()) return;
         }
-        if (!transferTick) return;
-
-        int required = Math.max(0, (int) Math.ceil(room.capacity() - room.oxygen));
+        double required = Math.max(0.0, room.targetOxygenMoles() - room.oxygenMoles);
         for (long distributorPos : room.distributors) {
-            if (required <= 0) break;
+            if (required <= 0.0) break;
             AtmosphericControlUnitBlockEntity distributor = distributorAt.apply(distributorPos);
             if (distributor == null || !distributor.isPowered()) continue;
 
-            int transferred = distributor.drainOxygen(
-                    Math.min(DISTRIBUTOR_TRANSFER_PER_TICK, required));
-            room.oxygen += transferred;
+            double flowRate = OxygenStorage.MOLES_PER_UNIT / DISTRIBUTOR_TRANSFER_INTERVAL;
+            double transferred = distributor.transferOxygenMoles(required, flowRate);
+            room.oxygenMoles += transferred;
             required -= transferred;
         }
+    }
+
+    private static void ventToVacuum(ShipAtmosphereScanner.Compartment room, Level level, long gameTime) {
+        double pressure = room.oxygenPartialPressurePa();
+        if (pressure <= 0.0 || room.vents.isEmpty()) return;
+
+        if (level instanceof ServerLevel serverLevel) {
+            emitLeakClouds(serverLevel, room, pressure, gameTime);
+        }
+
+        double molarFlowPerPascal = 0.0;
+        for (ShipAtmosphereScanner.Vent vent : room.vents) {
+            molarFlowPerPascal += molarFlowPerPascal(vent);
+        }
+        double decayRate = molarFlowPerPascal
+                * OxygenStorage.GAS_CONSTANT * OxygenStorage.ROOM_TEMPERATURE_K / room.freeVolumeM3;
+        room.oxygenMoles *= Math.exp(-decayRate * GAS_STEP_SECONDS);
+    }
+
+    private static void emitLeakClouds(ServerLevel level, ShipAtmosphereScanner.Compartment room,
+                                       double pressure, long gameTime) {
+        if (pressure < 500.0) return;
+        ServerSubLevel ship = room.ship;
+        SimpleParticleType particle = AstronauticsParticles.LEAK_CLOUD.get();
+        int count = Math.min(room.vents.size(), MAX_LEAK_PARTICLES_PER_TICK);
+        int start = (int) ((gameTime * MAX_LEAK_PARTICLES_PER_TICK) % room.vents.size());
+        for (int i = 0; i < count; i++) {
+            ShipAtmosphereScanner.Vent vent = room.vents.get((start + i) % room.vents.size());
+            Direction direction = vent.direction();
+            Vec3 faceCenter = Vec3.atCenterOf(vent.position())
+                    .add(Vec3.atLowerCornerOf(direction.getNormal()).scale(0.38));
+            int gridIndex = (int) Math.floorMod(gameTime + i * 7L, 25L);
+            double across = (gridIndex % 5 - 2) * 0.2;
+            double up = (gridIndex / 5 - 2) * 0.2;
+            Vec3 at = switch (direction.getAxis()) {
+                case X -> faceCenter.add(0.0, up, across);
+                case Y -> faceCenter.add(across, 0.0, up);
+                case Z -> faceCenter.add(across, up, 0.0);
+            };
+            Vec3 velocity = Vec3.atLowerCornerOf(direction.getNormal()).scale(0.2)
+                    .add((level.random.nextDouble() - 0.5) * 0.04,
+                            (level.random.nextDouble() - 0.5) * 0.04,
+                            (level.random.nextDouble() - 0.5) * 0.04);
+            Vec3 worldAt = ship == null || ship.isRemoved() ? at
+                    : Sable.HELPER.projectOutOfSubLevel(level, at);
+            for (ServerPlayer player : level.players()) {
+                if (player.position().distanceToSqr(worldAt) > 64.0 * 64.0) continue;
+                level.sendParticles(player, particle, true, at.x, at.y, at.z, 0,
+                        velocity.x, velocity.y, velocity.z, 1.0);
+            }
+        }
+    }
+
+    private static double molarFlowPerPascal(ShipAtmosphereScanner.Vent vent) {
+        double specificGasConstant = OxygenStorage.GAS_CONSTANT / OXYGEN_MOLAR_MASS_KG;
+        double chokedFactor = Math.pow(2.0 / (OXYGEN_GAMMA + 1.0),
+                (OXYGEN_GAMMA + 1.0) / (2.0 * (OXYGEN_GAMMA - 1.0)));
+        return DISCHARGE_COEFFICIENT * vent.area()
+                * Math.sqrt(OXYGEN_GAMMA / (specificGasConstant
+                    * OxygenStorage.ROOM_TEMPERATURE_K)) * chokedFactor
+                / OXYGEN_MOLAR_MASS_KG;
     }
 
     public static void tickPlayer(Player player) {
@@ -323,31 +435,103 @@ public final class ShipAtmosphereSystem {
     }
 
     public static void tickLivingEntity(LivingEntity entity) {
-        if (entity.level().isClientSide || hasAmbientOxygen(entity)) return;
+        if (entity.level().isClientSide) return;
         ShipAtmosphereScanner.Compartment room = roomFor(entity);
-        if (room == null || room.oxygen <= 0.0) {
+        boolean ambientOxygen = hasAmbientOxygen(entity);
+        if (room == null || ambientOxygen && !room.sealed) {
+            if (!ambientOxygen && !SpaceSuitItem.consumeBreathableAir(entity)
+                    && (entity.tickCount & 1) == 0) {
+                entity.hurt(AstronauticsDamageSources.vacuum(entity.level()), 2.0F);
+            }
+            return;
+        }
+        if (room != null) applyAirflow(entity, room);
+        if (room.oxygenPartialPressurePa()
+                < ShipAtmosphereScanner.Compartment.BREATHABLE_OXYGEN_PRESSURE_PA) {
             if (SpaceSuitItem.consumeBreathableAir(entity)) return;
             if ((entity.tickCount & 1) == 0) entity.hurt(AstronauticsDamageSources.vacuum(entity.level()), 2.0F);
             return;
         }
-        room.oxygen = Math.max(0.0, room.oxygen - BREATHING_CONSUMPTION / 20.0);
+        room.oxygenMoles = Math.max(0.0, room.oxygenMoles
+                - OxygenStorage.BREATHING_MOLES_PER_SECOND * GAS_STEP_SECONDS);
     }
 
     public static boolean canBreathe(Player player) {
-        if (hasAmbientOxygen(player)) return true;
         ShipAtmosphereScanner.Compartment room = roomFor(player);
-        if (room != null && room.oxygen > 0.0) return true;
+        if (room != null && room.oxygenPartialPressurePa()
+                >= ShipAtmosphereScanner.Compartment.BREATHABLE_OXYGEN_PRESSURE_PA) return true;
+        if (room != null && room.sealed) return false;
+        if (hasAmbientOxygen(player)) return true;
         if (!SpaceSuitItem.hasSealedSuit(player)) return false;
         return player.getAbilities().instabuild || OxygenStorage.get(
                 player.getItemBySlot(EquipmentSlot.CHEST)) > 0;
     }
 
-    public static boolean isInPressurizedRoom(Player player) {
-        ShipAtmosphereScanner.Compartment room = roomFor(player);
-        return room != null && room.oxygen > 0.0;
+    public static boolean isInPressurizedRoom(LivingEntity entity) {
+        ShipAtmosphereScanner.Compartment room = roomFor(entity);
+        return room != null && room.oxygenPartialPressurePa()
+                >= ShipAtmosphereScanner.Compartment.BREATHABLE_OXYGEN_PRESSURE_PA;
     }
 
-    private static boolean hasAmbientOxygen(Entity entity) {
+    public static boolean isInManagedRoom(LivingEntity entity) {
+        ShipAtmosphereScanner.Compartment room = roomFor(entity);
+        return room != null && room.sealed;
+    }
+
+    private static void applyAirflow(Entity entity, ShipAtmosphereScanner.Compartment room) {
+        double pressure = room.oxygenPartialPressurePa();
+        if (pressure <= 0.0 || room.vents.isEmpty()) return;
+
+        double density = pressure * OXYGEN_MOLAR_MASS_KG
+                / (OxygenStorage.GAS_CONSTANT * OxygenStorage.ROOM_TEMPERATURE_K);
+        double specificGasConstant = OxygenStorage.GAS_CONSTANT
+                / OXYGEN_MOLAR_MASS_KG;
+        double soundSpeed = Math.sqrt(OXYGEN_GAMMA * specificGasConstant
+                * OxygenStorage.ROOM_TEMPERATURE_K);
+        ServerSubLevel ship = room.ship;
+        Vec3 offset = ship == null ? Vec3.ZERO : SpaceGrids.shipOffset(entity, ship);
+        if (offset == null) return;
+
+        Vec3 entityCenter = entity.getBoundingBox().getCenter();
+        Vec3 totalPush = Vec3.ZERO;
+        for (ShipAtmosphereScanner.Vent vent : room.vents) {
+            Vector3d localPosition = new Vector3d(vent.position().getX() + 0.5 + vent.direction().getStepX() * 0.5,
+                    vent.position().getY() + 0.5 + vent.direction().getStepY() * 0.5,
+                    vent.position().getZ() + 0.5 + vent.direction().getStepZ() * 0.5);
+            Vec3 ventPosition;
+            if (ship == null) {
+                ventPosition = new Vec3(localPosition.x, localPosition.y, localPosition.z);
+            } else {
+                Vector3d worldPosition = ship.logicalPose().transformPosition(localPosition, new Vector3d());
+                ventPosition = new Vec3(worldPosition.x - offset.x, worldPosition.y - offset.y,
+                        worldPosition.z - offset.z);
+            }
+
+            Vec3 towardVent = ventPosition.subtract(entityCenter);
+            double distance = towardVent.length();
+            if (distance > 8.0 || distance < 1.0e-4) continue;
+            double massFlow = molarFlowPerPascal(vent) * pressure * OXYGEN_MOLAR_MASS_KG;
+            double volumetricFlow = massFlow / density;
+            double apertureRadius = Math.sqrt(vent.area() / Math.PI);
+            double flowRadius = Math.max(distance, apertureRadius);
+            double airflowSpeed = Math.min(soundSpeed,
+                    volumetricFlow / (2.0 * Math.PI * flowRadius * flowRadius));
+            double exposedArea = Math.max(0.1, entity.getBbWidth() * entity.getBbHeight());
+            double force = 0.5 * density * airflowSpeed * airflowSpeed * exposedArea;
+            double entityVolume = entity.getBbWidth() * entity.getBbWidth() * entity.getBbHeight();
+            double effectiveMass = Math.max(0.1, entityVolume * 70.0 / (0.6 * 0.6 * 1.8));
+            double acceleration = force / effectiveMass;
+            double velocityChange = acceleration * GAS_STEP_SECONDS;
+            totalPush = totalPush.add(towardVent.normalize().scale(velocityChange));
+        }
+        if (totalPush.lengthSqr() > 0.0) {
+            if (totalPush.length() > 0.25) totalPush = totalPush.normalize().scale(0.25);
+            entity.push(totalPush.x, totalPush.y, totalPush.z);
+            entity.hurtMarked = true;
+        }
+    }
+
+    public static boolean hasAmbientOxygen(Entity entity) {
         Level level = entity.level();
         return !SpaceConstants.isSpace(level) && SpaceCatalog.environmentForDimension(level.dimension()).oxygen();
     }

@@ -28,10 +28,12 @@ public final class AtmosphericControlUnitBlockEntity extends KineticBlockEntity
         implements BlockEntitySubLevelActor, Container {
     private static final int OXYGEN_TANK_SLOT = 0;
     private static final String OXYGEN_TANK_TAG = "OxygenTank";
+    private static final String PARTIAL_OXYGEN_TAG = "PartialOxygenTransferMoles";
     private static final float MINIMUM_POWER_SPEED = 1.0F;
     private static final double MAX_INTERACTION_DISTANCE_SQUARED = 64.0;
 
     private ItemStack oxygenTank = ItemStack.EMPTY;
+    private double partialOxygenTransferMoles;
     public AtmosphericControlUnitBlockEntity(BlockPos pos, BlockState state) {
         super(AstronauticsBlockEntities.OXYGEN_DISTRIBUTOR.get(), pos, state);
     }
@@ -69,6 +71,7 @@ public final class AtmosphericControlUnitBlockEntity extends KineticBlockEntity
     }
 
     public ItemStack removeOxygenTank() {
+        settlePartialOxygenTransfer();
         ItemStack result = oxygenTank;
         oxygenTank = ItemStack.EMPTY;
         setChanged();
@@ -83,6 +86,26 @@ public final class AtmosphericControlUnitBlockEntity extends KineticBlockEntity
         }
         if (moved > 0) setChanged();
         return moved;
+    }
+
+    public double transferOxygenMoles(double requestedMoles, double flowRateMoles) {
+        if (requestedMoles <= 0.0 || flowRateMoles <= 0.0) return 0.0;
+        if (!oxygenTank.is(AstronauticsItems.OXYGEN_TANK.get()) || OxygenStorage.get(oxygenTank) <= 0) return 0.0;
+        double transferred = Math.min(Math.min(requestedMoles, flowRateMoles),
+                OxygenStorage.MOLES_PER_UNIT - partialOxygenTransferMoles);
+        partialOxygenTransferMoles += transferred;
+        setChanged();
+        if (partialOxygenTransferMoles + 1.0e-8 >= OxygenStorage.MOLES_PER_UNIT) {
+            drainOxygen(1);
+            partialOxygenTransferMoles = Math.max(0.0, partialOxygenTransferMoles - OxygenStorage.MOLES_PER_UNIT);
+        }
+        return transferred;
+    }
+
+    private void settlePartialOxygenTransfer() {
+        if (partialOxygenTransferMoles <= 0.0) return;
+        drainOxygen(1);
+        partialOxygenTransferMoles = 0.0;
     }
 
     @Nullable
@@ -127,6 +150,7 @@ public final class AtmosphericControlUnitBlockEntity extends KineticBlockEntity
     @Override
     public ItemStack removeItem(int slot, int amount) {
         if (slot != OXYGEN_TANK_SLOT) return ItemStack.EMPTY;
+        settlePartialOxygenTransfer();
         ItemStack result = oxygenTank.split(amount);
         setChanged();
         return result;
@@ -135,6 +159,7 @@ public final class AtmosphericControlUnitBlockEntity extends KineticBlockEntity
     @Override
     public ItemStack removeItemNoUpdate(int slot) {
         if (slot != OXYGEN_TANK_SLOT) return ItemStack.EMPTY;
+        settlePartialOxygenTransfer();
         ItemStack result = oxygenTank;
         oxygenTank = ItemStack.EMPTY;
         return result;
@@ -142,6 +167,7 @@ public final class AtmosphericControlUnitBlockEntity extends KineticBlockEntity
     @Override
     public void setItem(int slot, ItemStack stack) {
         if (slot != OXYGEN_TANK_SLOT) return;
+        settlePartialOxygenTransfer();
         oxygenTank = stack.copyWithCount(Math.min(1, stack.getCount()));
         setChanged();
         if (oxygenTank.is(AstronauticsItems.OXYGEN_TANK.get())) ShipAtmosphereSystem.requestRescan(this);
@@ -160,6 +186,7 @@ public final class AtmosphericControlUnitBlockEntity extends KineticBlockEntity
 
     @Override
     public void clearContent() {
+        settlePartialOxygenTransfer();
         oxygenTank = ItemStack.EMPTY;
         setChanged();
     }
@@ -175,6 +202,7 @@ public final class AtmosphericControlUnitBlockEntity extends KineticBlockEntity
     protected void write(CompoundTag tag, HolderLookup.Provider registries, boolean clientPacket) {
         super.write(tag, registries, clientPacket);
         if (!oxygenTank.isEmpty()) tag.put(OXYGEN_TANK_TAG, oxygenTank.save(registries));
+        if (partialOxygenTransferMoles > 0.0) tag.putDouble(PARTIAL_OXYGEN_TAG, partialOxygenTransferMoles);
     }
 
     @Override
@@ -183,6 +211,7 @@ public final class AtmosphericControlUnitBlockEntity extends KineticBlockEntity
         oxygenTank = tag.contains(OXYGEN_TANK_TAG)
                 ? ItemStack.parseOptional(registries, tag.getCompound(OXYGEN_TANK_TAG))
                 : ItemStack.EMPTY;
+        partialOxygenTransferMoles = tag.getDouble(PARTIAL_OXYGEN_TAG);
     }
 
     private static boolean isOxygen(FluidStack stack) {

@@ -5,6 +5,7 @@ import com.encdata.astronautics.client.SpaceSuitArmorModel;
 import com.encdata.astronautics.client.CelestialRenderEvents;
 import com.encdata.astronautics.client.compat.PlayerTiltCompat;
 import com.encdata.astronautics.client.particles.ExhaustPlumeParticle;
+import com.encdata.astronautics.client.particles.LeakCloudParticle;
 import com.encdata.astronautics.client.particles.ThrusterFlameParticle;
 import com.encdata.astronautics.client.particles.ThrusterSmokeParticle;
 import com.encdata.astronautics.client.ponder.AstronauticsPonderPlugin;
@@ -67,6 +68,7 @@ public final class AstronauticsClientModEvents {
     public static void registerParticleProviders(RegisterParticleProvidersEvent event) {
         event.registerSpriteSet(AstronauticsParticles.THRUSTER_SMOKE.get(), ThrusterSmokeParticle.Provider::new);
         event.registerSpriteSet(AstronauticsParticles.THRUSTER_FLAME.get(), ThrusterFlameParticle.Provider::new);
+        event.registerSpriteSet(AstronauticsParticles.LEAK_CLOUD.get(), LeakCloudParticle.Provider::new);
         event.registerSpriteSet(AstronauticsParticles.EXHAUST_PLUME.get(), ExhaustPlumeParticle.Provider::new);
         event.registerSpriteSet(AstronauticsParticles.EXHAUST_CLOUD.get(),
                 com.encdata.astronautics.client.particles.ExhaustCloudParticle.Provider::new);

@@ -9,6 +9,12 @@ public final class OxygenStorage {
     public static final int TANK_CAPACITY = 1_000;
     public static final int SUIT_CAPACITY = 4_000;
     public static final int BAR_COLOR = 0x36C7FF;
+    public static final double GAS_CONSTANT = 8.314462618;
+    public static final double ROOM_TEMPERATURE_K = 293.15;
+    public static final double TARGET_OXYGEN_PRESSURE_PA = 21_000.0;
+    public static final double MOLES_PER_UNIT = TARGET_OXYGEN_PRESSURE_PA * 1_000.0
+            / (GAS_CONSTANT * ROOM_TEMPERATURE_K);
+    public static final double BREATHING_MOLES_PER_SECOND = 3.3e-4;
     private static final int BAR_WIDTH = 13;
     private static final String OXYGEN_COMPONENT_KEY = "AstronauticsOxygen";
 

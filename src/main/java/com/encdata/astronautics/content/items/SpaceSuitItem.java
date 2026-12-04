@@ -22,6 +22,9 @@ import java.util.List;
 import java.util.function.Consumer;
 
 public final class SpaceSuitItem extends ArmorItem {
+    private static final int OXYGEN_USE_INTERVAL_TICKS = Math.max(1, (int) Math.round(
+            20.0 * OxygenStorage.MOLES_PER_UNIT / OxygenStorage.BREATHING_MOLES_PER_SECOND));
+    private static final String LAST_OXYGEN_USE_TICK = "AstronauticsLastOxygenUseTick";
     private static final ResourceLocation WORN_TEXTURE =
             ResourceLocation.fromNamespaceAndPath(
                     Astronautics.MOD_ID, "textures/entity/space_suit.png");
@@ -59,7 +62,15 @@ public final class SpaceSuitItem extends ArmorItem {
             return true;
         }
         ItemStack chest = entity.getItemBySlot(EquipmentSlot.CHEST);
-        return OxygenStorage.extract(chest, 1) == 1;
+        var data = entity.getPersistentData();
+        if (data.contains(LAST_OXYGEN_USE_TICK)
+                && data.getInt(LAST_OXYGEN_USE_TICK) == entity.tickCount) return true;
+        if (OxygenStorage.get(chest) <= 0) return false;
+        if (entity.tickCount % OXYGEN_USE_INTERVAL_TICKS == 0) {
+            if (OxygenStorage.extract(chest, 1) != 1) return false;
+            data.putInt(LAST_OXYGEN_USE_TICK, entity.tickCount);
+        }
+        return true;
     }
 
     @Override
