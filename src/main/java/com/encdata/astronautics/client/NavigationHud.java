@@ -34,7 +34,8 @@ public final class NavigationHud {
         Font font = mc.font;
         int w = g.guiWidth();
         int h = g.guiHeight();
-        NavigationTelemetry.Sample sample = NavigationTelemetry.sample(mc.player);
+        float partialTick = deltaTracker.getGameTimeDeltaPartialTick(false);
+        NavigationTelemetry.Sample sample = NavigationTelemetry.sample(mc.player, partialTick);
 
         int ballBottom = h - 42;
         int ballTop = ballBottom - BALL;

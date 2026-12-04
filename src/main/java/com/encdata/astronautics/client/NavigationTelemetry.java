@@ -5,6 +5,7 @@ import com.encdata.astronautics.space.SpaceConstants;
 import com.encdata.astronautics.space.SpaceShipIntegration;
 import com.encdata.astronautics.space.SpaceVec3;
 import dev.ryanhcode.sable.Sable;
+import dev.ryanhcode.sable.sublevel.ClientSubLevel;
 import dev.ryanhcode.sable.sublevel.SubLevel;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -87,18 +88,22 @@ final class NavigationTelemetry {
         }
     }
 
-    static Sample sample(LocalPlayer player) {
+    static Sample sample(LocalPlayer player, float partialTick) {
         SubLevel ship = SpaceShipIntegration.containing(player);
         Entity subject = player.getRootVehicle();
         Attitude attitude = null;
         if (ship != null && Sable.HELPER.getContaining(subject) != null) {
-            Quaterniond orientation = ship.logicalPose().orientation();
-            double yaw = Math.toRadians(subject.getYRot());
+            Quaterniond orientation = ship instanceof ClientSubLevel clientShip
+                    ? new Quaterniond(clientShip.renderPose(partialTick).orientation())
+                    : new Quaterniond(ship.logicalPose().orientation());
+            double yaw = Math.toRadians(subject.getViewYRot(partialTick));
             Vector3d nose = orientation.transform(-Math.sin(yaw), 0.0, Math.cos(yaw), new Vector3d());
             Vector3d up = orientation.transform(0.0, 1.0, 0.0, new Vector3d());
             attitude = Attitude.fromNoseUp(new Vec3(nose.x, nose.y, nose.z), new Vec3(up.x, up.y, up.z));
         }
-        if (attitude == null) attitude = Attitude.ofLook(player.getYRot(), player.getXRot());
+        if (attitude == null) {
+            attitude = Attitude.ofLook(player.getViewYRot(partialTick), player.getViewXRot(partialTick));
+        }
         return new Sample(attitude, velocity, radial);
     }
 
