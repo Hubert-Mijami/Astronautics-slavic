@@ -1,3 +1,10 @@
+base_path: .
+
 files:
-  - source: src/main/resources/assets/astronautics/lang/en_us.json
-    translation: src/main/resources/assets/astronautics/lang/%locale%.json
+  - source: /src/main/resources/assets/astronautics/lang/en_us.json
+    translation: /src/main/resources/assets/astronautics/lang/%locale%.json
+    languages_mapping:
+      locale:
+        de-DE: de_de
+        cs-CZ: cs_cz
+        pl-PL: pl_pl
