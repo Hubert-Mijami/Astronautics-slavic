@@ -79,6 +79,16 @@ public final class SpacePlayerState {
         player.getPersistentData().put(PERSISTENT_DATA_KEY, tag);
     }
 
+    Snapshot snapshot() {
+        return new Snapshot(shipId, localPosition, spacePosition);
+    }
+
+    void restore(Snapshot snapshot) {
+        shipId = snapshot.shipId();
+        localPosition = snapshot.localPosition();
+        spacePosition = snapshot.spacePosition();
+    }
+
     private static SpaceVec3 readVec(CompoundTag tag, String key) {
         CompoundTag value = tag.getCompound(key);
         return new SpaceVec3(value.getDouble(VECTOR_X_KEY), value.getDouble(VECTOR_Y_KEY),
@@ -97,5 +107,7 @@ public final class SpacePlayerState {
         shipId = null;
         localPosition = SpaceVec3.ZERO;
     }
+
+    record Snapshot(UUID shipId, SpaceVec3 localPosition, SpacePosition spacePosition) {}
 
 }

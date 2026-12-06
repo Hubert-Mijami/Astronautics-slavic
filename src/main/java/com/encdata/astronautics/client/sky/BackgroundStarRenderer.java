@@ -6,6 +6,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import foundry.veil.api.client.render.VeilRenderSystem;
 import foundry.veil.api.client.render.shader.program.ShaderProgram;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.resources.ResourceLocation;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
@@ -68,8 +69,26 @@ public final class BackgroundStarRenderer {
                 + " uploads=" + uploads + " CPU_us=" + (int) cpuMicros + " GPU_us=" + (int) gpuMicros;
     }
 
+    public static void renderNavigationBackground(GuiGraphics graphics, int width, int height,
+                                                  float yaw, float pitch) {
+        if (width <= 0 || height <= 0) return;
+        BackgroundStarCatalog catalog = BackgroundStarCatalog.ready();
+        if (catalog == null) return;
+        initializeWhenReady(catalog);
+        graphics.flush();
+        Matrix4f projection = new Matrix4f().perspective((float) Math.toRadians(75.0),
+                (float) width / height, 0.05f, 100.0f);
+        Matrix4f view = new Matrix4f().rotationX(pitch).rotateY(yaw);
+        render(view, projection, new Matrix4f(), 0.0f, 0.0f, 0.0f, false);
+    }
+
     public static void render(Matrix4fc modelView, Matrix4fc projection, Matrix4fc skyRotation,
                               float atmosphere, float sunElevation, float time) {
+        render(modelView, projection, skyRotation, atmosphere, sunElevation, time, true);
+    }
+
+    private static void render(Matrix4fc modelView, Matrix4fc projection, Matrix4fc skyRotation,
+                               float atmosphere, float sunElevation, float time, boolean renderGalaxy) {
         RenderSystem.assertOnRenderThread();
         long start = System.nanoTime();
         lastPass = start;
@@ -108,7 +127,7 @@ public final class BackgroundStarRenderer {
                     measuring = true;
                 }
             }
-            if (GalacticBackgroundRenderer.render(INVERSE_PROJECTION, INVERSE_VIEW, skyRotation,
+            if (renderGalaxy && GalacticBackgroundRenderer.render(INVERSE_PROJECTION, INVERSE_VIEW, skyRotation,
                     atmosphere, sunElevation, time)) draws++;
             shader.bind();
             shader.getUniformSafe("SkyView").setMatrix(VIEW);

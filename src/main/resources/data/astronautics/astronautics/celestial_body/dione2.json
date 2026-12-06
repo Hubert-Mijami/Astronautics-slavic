@@ -1,0 +1,26 @@
+{
+  "id": "astronautics:dione2",
+  "name": "Dione",
+  "type": "moon",
+  "orbit": {
+    "distance": 22500.0,
+    "period": 2737.0,
+    "initial_angle": 210.0
+  },
+  "radius": 200.0,
+  "mass": 1.0954867e+21,
+  "gravity_scale": 1.2892747686,
+  "environment": {
+    "oxygen": false,
+    "gravity": 0.232,
+    "temperature": -186.0,
+    "pressure": 0.0,
+    "air_drag": 1.0,
+    "custom_skybox": true
+  },
+  "visual": {
+    "texture": "astronautics:textures/celestial/dione.jpg",
+    "rotation_period": 2737.0
+  },
+  "bodies": []
+}

@@ -1,0 +1,26 @@
+{
+  "id": "astronautics:enceladus2",
+  "name": "Enceladus",
+  "type": "moon",
+  "orbit": {
+    "distance": 14200.0,
+    "period": 1370.0,
+    "initial_angle": 120.0
+  },
+  "radius": 100.0,
+  "mass": 1.0803185e+20,
+  "gravity_scale": 1.59195668909,
+  "environment": {
+    "oxygen": false,
+    "gravity": 0.113,
+    "temperature": -201.0,
+    "pressure": 0.0,
+    "air_drag": 1.0,
+    "custom_skybox": true
+  },
+  "visual": {
+    "texture": "astronautics:textures/celestial/enceladus.png",
+    "rotation_period": 1370.0
+  },
+  "bodies": []
+}

@@ -4,13 +4,10 @@ import com.encdata.astronautics.Astronautics;
 import com.encdata.astronautics.content.items.SpaceSuitItem;
 import com.encdata.astronautics.content.misc.ShipAtmosphereSystem;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.common.util.TriState;
@@ -73,8 +70,17 @@ public final class SpaceDimensionRules {
     @SubscribeEvent
     public static void onLivingBreathe(LivingBreatheEvent event) {
         LivingEntity entity = event.getEntity();
-        if (entity.level().isClientSide || event.canBreathe() || !SpaceSuitItem.hasSealedSuit(entity)) return;
-        if (SpaceSuitItem.consumeBreathableAir(entity)) event.setCanBreathe(true);
+        if (entity.level().isClientSide) return;
+        if (ShipAtmosphereSystem.isInPressurizedRoom(entity)) {
+            event.setCanBreathe(true);
+            return;
+        }
+        if (ShipAtmosphereSystem.isInManagedRoom(entity)) {
+            event.setCanBreathe(SpaceSuitItem.consumeBreathableAir(entity));
+            return;
+        }
+        if (ShipAtmosphereSystem.hasAmbientOxygen(entity)) return;
+        event.setCanBreathe(SpaceSuitItem.consumeBreathableAir(entity));
     }
 
     @SubscribeEvent
@@ -87,36 +93,25 @@ public final class SpaceDimensionRules {
 
     @SubscribeEvent
     public static void onBreak(BlockEvent.BreakEvent event) {
-        if (onBlockChanged(event.getLevel(), event.getPos())) event.setCanceled(true);
+        if (onBlockChanged(event.getLevel(), event.getPos())) {
+            event.setCanceled(true);
+            return;
+        }
+        if (event.getLevel() instanceof Level level) ShipAtmosphereSystem.invalidate(level, event.getPos());
     }
 
     @SubscribeEvent
     public static void onPlace(BlockEvent.EntityPlaceEvent event) {
-        if (onBlockChanged(event.getLevel(), event.getPos())) event.setCanceled(true);
-    }
-
-    @SubscribeEvent
-    public static void onNeighborNotify(BlockEvent.NeighborNotifyEvent event) {
-        if (!(event.getLevel() instanceof Level level)) return;
-        BlockPos pos = event.getPos();
-        if (hasOpenState(event.getState())) {
-            ShipAtmosphereSystem.invalidate(level, pos);
+        if (onBlockChanged(event.getLevel(), event.getPos())) {
+            event.setCanceled(true);
             return;
         }
-        for (Direction direction : event.getNotifiedSides()) {
-            BlockPos neighbor = pos.relative(direction);
-            if (hasOpenState(level.getBlockState(neighbor))) {
-                ShipAtmosphereSystem.invalidate(level, neighbor);
-            }
-        }
+        if (event.getLevel() instanceof Level level) ShipAtmosphereSystem.invalidate(level, event.getPos());
     }
 
     @SubscribeEvent
     public static void onRightClick(PlayerInteractEvent.RightClickBlock event) {
         Level level = event.getEntity().level();
-        if (hasOpenState(level.getBlockState(event.getPos()))) {
-            ShipAtmosphereSystem.invalidate(level, event.getPos());
-        }
         if (SpaceConstants.isSpace(level) && !SpaceShipIntegration.isInsideShip(level, event.getPos())) {
             event.setUseBlock(TriState.FALSE);
             event.setUseItem(TriState.FALSE);
@@ -126,12 +121,6 @@ public final class SpaceDimensionRules {
 
     private static boolean onBlockChanged(Object level, BlockPos pos) {
         if (!(level instanceof Level actual)) return false;
-        ShipAtmosphereSystem.invalidate(actual, pos);
         return SpaceConstants.isSpace(actual) && !SpaceShipIntegration.isInsideShip(actual, pos);
     }
-
-    private static boolean hasOpenState(BlockState state) {
-        return state.hasProperty(BlockStateProperties.OPEN);
-    }
-
 }

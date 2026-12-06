@@ -1,5 +1,6 @@
 package com.encdata.astronautics.space;
 
+import com.encdata.astronautics.api.celestial.CelestialEnvironment;
 import com.encdata.astronautics.content.misc.ShipAtmosphereSystem;
 import com.encdata.astronautics.config.AstronauticsServerConfig;
 import net.minecraft.world.entity.Entity;
@@ -20,6 +21,14 @@ public final class SpaceFlightPhysics {
     private static final AstronauticsServerConfig CONFIG = AstronauticsServerConfig.INSTANCE;
 
     private SpaceFlightPhysics() {}
+
+    public static void removePlayer(UUID playerId) {
+        ROOM_GRACE.remove(playerId);
+    }
+
+    public static void clear() {
+        ROOM_GRACE.clear();
+    }
 
     public static void tickPlayer(Player player) {
         if (SpaceConstants.isSpace(player.level())) {
@@ -99,7 +108,7 @@ public final class SpaceFlightPhysics {
     }
 
     private static double gravityMultiplier(Level level) {
-        PlanetEnvironmentData environment = SpaceCatalog.environmentForDimension(level.dimension());
+        CelestialEnvironment environment = SpaceCatalog.environmentPropertiesForDimension(level.dimension());
         return environment.gravity() / PlanetEnvironmentData.EARTH_GRAVITY;
     }
 

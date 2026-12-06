@@ -1,5 +1,7 @@
 package com.encdata.astronautics.client;
 
+import com.encdata.astronautics.api.client.AstronauticsClientApi;
+import com.encdata.astronautics.api.client.CelestialBodyRenderContext;
 import com.encdata.astronautics.client.CelestialGalaxyCache.ResolvedGalaxy;
 import com.encdata.astronautics.space.CelestialBodyData;
 import com.encdata.astronautics.space.CelestialVisualData;
@@ -118,11 +120,10 @@ final class CelestialBodyRenderer {
                     SpaceVec3 sourcePosition = resolved.sourcePositions().get(body.id());
                     double bodyScale = resolved.renderScales().getOrDefault(body.id(), 1.0);
                     draws.add(new SortedDraw(distance(sourcePosition, observerUniverse), () -> {
-                        renderBody(poseStack, bufferSource, position, body.radius(), body.visual(),
-                                observerSpace, suns, timeDays, false, bodyScale);
+                        renderBody(new CelestialBodyRenderContext(poseStack, bufferSource, body,
+                                position, observerSpace, suns, timeDays, bodyScale,
+                                CelestialBodyRenderContext.RenderView.SKY));
                         flushCelestialBuffers(bufferSource);
-                        renderAtmosphereBody(poseStack, bufferSource, position, body.radius(), body.visual(),
-                                observerSpace, suns, bodyScale);
                     }));
                 });
             }
@@ -192,22 +193,15 @@ final class CelestialBodyRenderer {
                                          SpaceVec3 observerSpace, List<SpaceVec3> suns, double timeDays) {
         forEachCelestialBody(bodies, body -> {
             if (!isObserverBody(body)) {
-                renderGlowBody(poseStack, bufferSource, positions.get(body.id()), body.radius(), body.visual(),
-                        observerSpace, suns, timeDays, scales.getOrDefault(body.id(), 1.0));
+                SpaceVec3 position = positions.get(body.id());
+                if (position != null) {
+                    renderGlowBody(new CelestialBodyRenderContext(poseStack, bufferSource, body,
+                            position, observerSpace, suns, timeDays,
+                            scales.getOrDefault(body.id(), 1.0),
+                            CelestialBodyRenderContext.RenderView.SKY));
+                }
             }
         });
-    }
-
-    private static void renderGlowBody(PoseStack poseStack, MultiBufferSource bufferSource, SpaceVec3 position,
-                                       double radius, CelestialVisualData visual,
-                                       SpaceVec3 observerSpace, List<SpaceVec3> suns, double timeDays,
-                                       double scale) {
-        radius *= scale;
-        if (!isPlanetVisible(position, radius, visual, observerSpace)) return;
-        if (visual.glow()) {
-            CelestialSurfaceRenderer.renderBodyPass(poseStack, bufferSource, position, radius, visual, observerSpace, suns, timeDays,
-                    true, true, false);
-        }
     }
 
     private static void forEachCelestialBody(
@@ -229,17 +223,55 @@ final class CelestialBodyRenderer {
                 observerSpace, suns, scale);
     }
 
-    private static void renderBody(PoseStack poseStack, MultiBufferSource bufferSource, SpaceVec3 position, double radius,
-                                   CelestialVisualData visual,
-                                   SpaceVec3 observerSpace,
-                                   List<SpaceVec3> suns, double timeDays, boolean emissive, double scale) {
+    static void renderBody(CelestialBodyRenderContext context) {
+        var renderer = AstronauticsClientApi.celestialBodyRenderer(context.body().typeId());
+        if (renderer != null) {
+            renderer.render(context);
+            if (context.renderView() == CelestialBodyRenderContext.RenderView.NAVIGATION) {
+                if (!renderer.renderGlow(context)) renderDefaultGlow(context);
+            }
+        } else {
+            renderDefaultBody(context);
+        }
+        if (context.bufferSource() instanceof MultiBufferSource.BufferSource source) source.endBatch();
+        CelestialVisualData visual = context.body().visual();
+        renderAtmosphereBody(context.poseStack(), context.bufferSource(), context.position(),
+                context.body().radius(), visual, context.observerPosition(), context.suns(), context.renderScale());
+    }
+
+    private static void renderGlowBody(CelestialBodyRenderContext context) {
+        var renderer = AstronauticsClientApi.celestialBodyRenderer(context.body().typeId());
+        if (renderer == null || !renderer.renderGlow(context)) {
+            renderDefaultGlow(context);
+        }
+    }
+
+    private static void renderDefaultGlow(CelestialBodyRenderContext context) {
+        CelestialVisualData visual = context.body().visual();
+        double radius = context.body().radius() * context.renderScale();
+        if (!visual.glow() || !isPlanetVisible(context.position(), radius, visual, context.observerPosition())) return;
+        CelestialSurfaceRenderer.renderBodyPass(context.poseStack(), context.bufferSource(), context.position(),
+                radius, visual, context.observerPosition(), context.suns(), context.timeDays(),
+                true, true, false);
+    }
+
+    private static void renderDefaultBody(CelestialBodyRenderContext context) {
+        PoseStack poseStack = context.poseStack();
+        MultiBufferSource bufferSource = context.bufferSource();
+        SpaceVec3 position = context.position();
+        double radius = context.body().radius();
+        CelestialVisualData visual = context.body().visual();
+        SpaceVec3 observerSpace = context.observerPosition();
+        List<SpaceVec3> suns = context.suns();
+        double timeDays = context.timeDays();
+        double scale = context.renderScale();
         radius *= scale;
         if (!isPlanetVisible(position, radius, visual, observerSpace)) return;
         CelestialFeatureRenderer.renderRings(poseStack, bufferSource, position, radius, visual,
                 observerSpace, suns, timeDays, false, scale);
         CelestialSurfaceRenderer.renderBodyPass(poseStack, bufferSource, position, radius, visual,
-                observerSpace, suns, timeDays, emissive, false, false);
-        if (!emissive && visual.emissiveTexture().isPresent()) {
+                observerSpace, suns, timeDays, false, false, false);
+        if (visual.emissiveTexture().isPresent()) {
             CelestialSurfaceRenderer.renderBodyPass(poseStack, bufferSource, position, radius, visual,
                     observerSpace, suns, timeDays, true, false, true);
         }
@@ -247,6 +279,10 @@ final class CelestialBodyRenderer {
                 observerSpace, suns, timeDays, scale);
         CelestialFeatureRenderer.renderRings(poseStack, bufferSource, position, radius, visual,
                 observerSpace, suns, timeDays, true, scale);
+        if (context.renderView() == CelestialBodyRenderContext.RenderView.NAVIGATION && visual.glow()) {
+            CelestialSurfaceRenderer.renderBodyPass(poseStack, bufferSource, position, radius, visual,
+                    observerSpace, suns, timeDays, true, true, false);
+        }
     }
 
     private static boolean isPlanetVisible(SpaceVec3 position, double radius,

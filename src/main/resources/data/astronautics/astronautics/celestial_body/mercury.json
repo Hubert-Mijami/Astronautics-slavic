@@ -1,0 +1,30 @@
+{
+  "id": "astronautics:mercury",
+  "name": "Mercury",
+  "type": "planet",
+  "orbit": {
+    "distance": 220000.0,
+    "period": 87970.0,
+    "initial_angle": 20.0,
+    "eccentricity": 0.2056,
+    "inclination": 7.0,
+    "ascending_node": 48.3,
+    "argument_of_periapsis": 29.1
+  },
+  "radius": 1000.0,
+  "mass": 3.30104e+23,
+  "gravity_scale": 1.70590779715,
+  "environment": {
+    "oxygen": false,
+    "gravity": 3.7,
+    "temperature": 167.0,
+    "pressure": 0.0,
+    "air_drag": 1.0,
+    "custom_skybox": true
+  },
+  "visual": {
+    "texture": "astronautics:textures/celestial/mercury.jpg",
+    "rotation_period": 58.6
+  },
+  "bodies": []
+}

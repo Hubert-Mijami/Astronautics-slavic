@@ -52,6 +52,11 @@ public final class ThrusterSmokeParticle extends TextureSheetParticle {
         return ParticleRenderType.PARTICLE_SHEET_TRANSLUCENT;
     }
 
+    @Override
+    public int getLightColor(float partialTick) {
+        return 0xF000F0;
+    }
+
     public static final class Provider implements ParticleProvider<SimpleParticleType> {
         private final SpriteSet sprites;
 

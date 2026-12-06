@@ -1,0 +1,26 @@
+{
+  "id": "astronautics:mimas2",
+  "name": "Mimas",
+  "type": "moon",
+  "orbit": {
+    "distance": 11100.0,
+    "period": 942.0,
+    "initial_angle": 30.0
+  },
+  "radius": 80.0,
+  "mass": 3.7509402e+19,
+  "gravity_scale": 1.66197476147,
+  "environment": {
+    "oxygen": false,
+    "gravity": 0.064,
+    "temperature": -200.0,
+    "pressure": 0.0,
+    "air_drag": 1.0,
+    "custom_skybox": true
+  },
+  "visual": {
+    "texture": "astronautics:textures/celestial/mimas.jpg",
+    "rotation_period": 942.0
+  },
+  "bodies": []
+}

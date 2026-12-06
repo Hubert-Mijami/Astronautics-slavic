@@ -1,11 +1,13 @@
 package com.encdata.astronautics.space;
 
+import com.encdata.astronautics.api.celestial.AstronauticsCelestialApi;
 import com.encdata.astronautics.config.AstronauticsServerConfig;
 import dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
@@ -26,11 +28,15 @@ public final class ReentrySystem {
     private static final int SURFACE_REFRESH_TICKS = 20;
     private static final int STATE_EXPIRY_TICKS = 30;
     private static final Map<UUID, ShipState> SHIPS = new HashMap<>();
+    private static volatile AtmosphereSnapshot atmosphereSnapshot;
 
     private record ShipState(ReentryState reentry, long lastSeen,
                              ReentrySurfaceGeometry.CachedFaces surface) {}
     private record NearestAtmosphere(CelestialBodyData body, GalaxyData galaxy,
                                      SpaceVec3 position, double distanceSquared) {}
+    private record AtmosphereCandidate(CelestialBodyData body, GalaxyData galaxy, SpaceVec3 position) {}
+    private record AtmosphereSnapshot(Map<ResourceLocation, GalaxyData> galaxies, long timeBits,
+                                      List<AtmosphereCandidate> candidates) {}
 
     private ReentrySystem() {}
 
@@ -42,6 +48,7 @@ public final class ReentrySystem {
 
     public static void clearStates() {
         SHIPS.clear();
+        atmosphereSnapshot = null;
     }
 
     public static void expireStates(long tick) {
@@ -74,15 +81,7 @@ public final class ReentrySystem {
         }
 
         double timeDays = level.getDayTime() / 24000.0;
-        NearestAtmosphere nearest = null;
-        for (GalaxyData galaxy : SpaceCatalog.galaxies().values()) {
-            double scaledTimeDays = timeDays * galaxy.timeScale();
-            for (GalaxyData.StarData star : galaxy.stars()) {
-                SpaceVec3 starPosition = galaxy.position().add(star.position());
-                nearest = findNearestAtmosphere(star.bodies(), starPosition, scaledTimeDays, position,
-                        galaxy, nearest);
-            }
-        }
+        NearestAtmosphere nearest = nearestAtmosphere(timeDays, position);
         if (nearest == null) {
             return ReentryState.inactive(false, position, Double.POSITIVE_INFINITY,
                     Double.POSITIVE_INFINITY, velocity);
@@ -122,33 +121,52 @@ public final class ReentrySystem {
     }
 
     private static double atmosphericDensity(CelestialBodyData body, double altitude) {
-        double pressure = Math.max(0.0, body.environment().pressure()) / 101.325;
-        double scaleHeight = Math.max(250.0, body.visual().atmosphere().height() * 0.18);
-        return pressure * Math.exp(-Math.max(0.0, altitude) / scaleHeight);
+        return AstronauticsCelestialApi.atmosphericDensity(body, altitude);
     }
 
-    private static NearestAtmosphere findNearestAtmosphere(
-            Iterable<CelestialBodyData> bodies,
-            SpaceVec3 parentPosition,
-            double timeDays,
-            Vec3 observer,
-            GalaxyData galaxy,
-            NearestAtmosphere nearest
-    ) {
-        for (CelestialBodyData body : bodies) {
-            SpaceVec3 bodyPosition = parentPosition.add(body.positionAt(timeDays));
-            if (body.visual().atmosphere().enabled()) {
-                double dx = bodyPosition.x() - observer.x;
-                double dy = bodyPosition.y() - observer.y;
-                double dz = bodyPosition.z() - observer.z;
-                double distanceSquared = dx * dx + dy * dy + dz * dz;
-                if (nearest == null || distanceSquared < nearest.distanceSquared()) {
-                    nearest = new NearestAtmosphere(body, galaxy, bodyPosition, distanceSquared);
-                }
+    private static NearestAtmosphere nearestAtmosphere(double timeDays, Vec3 observer) {
+        NearestAtmosphere nearest = null;
+        for (AtmosphereCandidate candidate : atmospheresAt(timeDays).candidates()) {
+            double dx = candidate.position().x() - observer.x;
+            double dy = candidate.position().y() - observer.y;
+            double dz = candidate.position().z() - observer.z;
+            double distanceSquared = dx * dx + dy * dy + dz * dz;
+            if (nearest == null || distanceSquared < nearest.distanceSquared()) {
+                nearest = new NearestAtmosphere(candidate.body(), candidate.galaxy(),
+                        candidate.position(), distanceSquared);
             }
-            nearest = findNearestAtmosphere(body.bodies(), bodyPosition, timeDays, observer, galaxy, nearest);
         }
         return nearest;
+    }
+
+    private static AtmosphereSnapshot atmospheresAt(double timeDays) {
+        Map<ResourceLocation, GalaxyData> galaxies = SpaceCatalog.galaxies();
+        long timeBits = Double.doubleToLongBits(timeDays);
+        AtmosphereSnapshot cached = atmosphereSnapshot;
+        if (cached != null && cached.galaxies() == galaxies && cached.timeBits() == timeBits) return cached;
+
+        Map<ResourceLocation, SpaceVec3> positions = CelestialPositionResolver.resolveAll(timeDays);
+        List<AtmosphereCandidate> candidates = new ArrayList<>();
+        for (GalaxyData galaxy : galaxies.values()) {
+            for (GalaxyData.StarData star : galaxy.stars()) {
+                collectAtmospheres(star.bodies(), galaxy, positions, candidates);
+            }
+        }
+        AtmosphereSnapshot snapshot = new AtmosphereSnapshot(galaxies, timeBits, List.copyOf(candidates));
+        atmosphereSnapshot = snapshot;
+        return snapshot;
+    }
+
+    private static void collectAtmospheres(Iterable<CelestialBodyData> bodies, GalaxyData galaxy,
+                                           Map<ResourceLocation, SpaceVec3> positions,
+                                           List<AtmosphereCandidate> candidates) {
+        for (CelestialBodyData body : bodies) {
+            if (body.visual().atmosphere().enabled()) {
+                SpaceVec3 position = positions.get(body.id());
+                if (position != null) candidates.add(new AtmosphereCandidate(body, galaxy, position));
+            }
+            collectAtmospheres(body.bodies(), galaxy, positions, candidates);
+        }
     }
 
     static void damageIfDescending(ServerSubLevel ship, RigidBodyHandle handle) {

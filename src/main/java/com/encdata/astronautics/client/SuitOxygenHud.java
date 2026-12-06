@@ -44,7 +44,7 @@ public final class SuitOxygenHud {
         int oxygenPercent = Math.clamp(Math.round(oxygenAmount * 100.0F / oxygenCapacity), 0, 100);
         var dimension = player.level().dimension();
         boolean ambientOxygen = !dimension.equals(SpaceConstants.SPACE_LEVEL)
-                && SpaceCatalog.environmentForDimension(dimension).oxygen();
+                && SpaceCatalog.hasOxygen(dimension);
         boolean breathable = BreathabilityClientState.breathable() || ambientOxygen;
         GuiGraphics graphics = event.getGuiGraphics();
         Font font = minecraft.font;

@@ -1,12 +1,13 @@
 {
   "textures": [
-    "astronautics:flame/thruster_flame_0",
-    "astronautics:flame/thruster_flame_1",
-    "astronautics:flame/thruster_flame_2",
-    "astronautics:flame/thruster_flame_3",
-    "astronautics:flame/thruster_flame_4",
-    "astronautics:flame/thruster_flame_5",
-    "astronautics:flame/thruster_flame_6",
-    "astronautics:flame/thruster_flame_7"
+    "astronautics:thrusters/plume/plume1",
+    "astronautics:thrusters/plume/plume2",
+    "astronautics:thrusters/plume/plume3",
+    "astronautics:thrusters/plume/plume4",
+    "astronautics:thrusters/plume/plume5",
+    "astronautics:thrusters/plume/plume6",
+    "astronautics:thrusters/plume/plume7",
+    "astronautics:thrusters/plume/plume8",
+    "astronautics:thrusters/plume/plume9"
   ]
 }

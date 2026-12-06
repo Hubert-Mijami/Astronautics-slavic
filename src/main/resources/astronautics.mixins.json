@@ -5,9 +5,13 @@
   "compatibilityLevel": "JAVA_21",
   "minVersion": "0.8",
   "mixins": [
+    "AtmosphereBlockUpdateMixin",
+    "AtmosphereLevelSetBlockMixin",
     "WorldBorderMixin",
     "MergedMassTrackerMixin",
     "SableSubLevelRemovalMixin",
+    "SableSubLevelStorageMixin",
+    "SimulatedDockingAtmosphereMixin",
     "SableGridShipOwnerMixin",
     "SableGridRapierPlotMixin",
     "SableGridRapierSceneMixin",
@@ -43,7 +47,9 @@
     "SpaceGridKnockbackMixin",
     "PlanetFallDamageMixin",
     "SpaceGridPlayerMovementMixin",
-    "SableGridShipQueryMixin"
+    "SableGridShipQueryMixin",
+    "SableInfoPositionMixin",
+    "SableStoragePositionMixin"
   ],
   "client": [
     "LevelRendererMixin",
@@ -71,6 +77,7 @@
     "SpaceGrabFirstPersonMixin",
     "SpaceGrabUseMixin",
     "HandleHoldersAccessor",
-    "SimulatedHandleHoldMixin"
+    "SimulatedHandleHoldMixin",
+    "VeilFramebufferStackMixin"
   ]
 }

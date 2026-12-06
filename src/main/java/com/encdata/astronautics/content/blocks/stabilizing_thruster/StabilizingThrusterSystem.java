@@ -25,6 +25,11 @@ public final class StabilizingThrusterSystem {
     private StabilizingThrusterSystem() {}
 
     public static void apply(ServerSubLevel subLevel, RigidBodyHandle handle, double timeStep) {
+        apply(subLevel, handle, timeStep, subLevel.getLevel().getDayTime() / 24000.0);
+    }
+
+    public static void apply(ServerSubLevel subLevel, RigidBodyHandle handle,
+                             double timeStep, double timeDays) {
         MassData massData = subLevel.getMassTracker();
         Vector3dc centerOfMass = massData.getCenterOfMass();
         double inverseMass = massData.getInverseMass();
@@ -78,7 +83,7 @@ public final class StabilizingThrusterSystem {
                     new Vector3d(centerOfMass), new Vector3d());
             Vector3d worldVelocity = handle.getLinearVelocity(new Vector3d());
             var target = CelestialGravity.orbitTarget(computer.targetBody(), worldPosition,
-                    computer.targetAltitude(), level.getDayTime() / 24000.0);
+                    computer.targetAltitude(), timeDays);
             if (target == null) return;
 
             Vector3d radialLocal = subLevel.logicalPose().orientation()

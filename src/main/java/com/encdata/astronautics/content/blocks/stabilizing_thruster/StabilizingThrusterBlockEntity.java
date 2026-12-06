@@ -1,8 +1,8 @@
 package com.encdata.astronautics.content.blocks.stabilizing_thruster;
 
 import com.encdata.astronautics.content.blocks.thruster.FueledThrusterBlockEntity;
+import com.encdata.astronautics.api.thruster.ThrusterFuel;
 import com.encdata.astronautics.registry.AstronauticsBlockEntities;
-import com.encdata.astronautics.space.ThrusterFuelData;
 import com.encdata.astronautics.space.ThrusterFuelSupport;
 import dev.ryanhcode.sable.api.block.BlockEntitySubLevelActor;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
@@ -27,9 +27,12 @@ public final class StabilizingThrusterBlockEntity extends FueledThrusterBlockEnt
         }
         double brakingFactor = Math.clamp(thruster.brakingFractionSeconds * TICKS_PER_SECOND, 0.0, 1.0);
         thruster.brakingFractionSeconds = 0.0;
-        if (!thruster.isActive() || !(brakingFactor > 0.0)) return;
+        if (!thruster.isActive() || !(brakingFactor > 0.0)) {
+            thruster.resetExhaustTrail();
+            return;
+        }
         thruster.emitExhaust(level, brakingFactor, true);
-        ThrusterFuelData fuel = thruster.fuelData();
+        ThrusterFuel fuel = thruster.fuelData();
 
         thruster.fuelRemainder = ThrusterFuelSupport.consume(thruster.fuelTank, thruster.fuelRemainder,
                 fuel.fuelConsumption() * thruster.redstonePower() * brakingFactor
@@ -49,7 +52,7 @@ public final class StabilizingThrusterBlockEntity extends FueledThrusterBlockEnt
     public double maximumImpulse(ServerSubLevel subLevel, double timeStep) {
         double mass = Math.max(1.0, subLevel.getMassTracker().getMass());
         double power = redstonePower();
-        ThrusterFuelData fuel = fuelData();
+        ThrusterFuel fuel = fuelData();
         double thrust = THRUST * power * fuel.thrustMultiplier();
         return Math.min(thrust * timeStep, mass * fuel.maxAcceleration() * power * timeStep);
     }

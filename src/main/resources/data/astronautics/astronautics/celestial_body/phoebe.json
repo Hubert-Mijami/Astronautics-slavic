@@ -1,0 +1,27 @@
+{
+  "id": "astronautics:phoebe",
+  "name": "Phoebe",
+  "type": "moon",
+  "orbit": {
+    "distance": 770000.0,
+    "period": 550500.0,
+    "initial_angle": 165.0,
+    "inclination": 175.2
+  },
+  "radius": 70.0,
+  "mass": 8.3123324e+18,
+  "gravity_scale": 4.39616390418,
+  "environment": {
+    "oxygen": false,
+    "gravity": 0.049,
+    "temperature": -192.0,
+    "pressure": 0.0,
+    "air_drag": 1.0,
+    "custom_skybox": true
+  },
+  "visual": {
+    "texture": "astronautics:textures/celestial/phoebe.png",
+    "rotation_period": 550500.0
+  },
+  "bodies": []
+}

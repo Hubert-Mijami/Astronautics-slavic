@@ -1,0 +1,30 @@
+{
+  "id": "astronautics:europa",
+  "name": "Europa",
+  "type": "moon",
+  "orbit": {
+    "distance": 38400.0,
+    "period": 3551.0,
+    "initial_angle": 45.0,
+    "eccentricity": 0.009,
+    "inclination": 0.47,
+    "ascending_node": 0.0,
+    "argument_of_periapsis": 0.0
+  },
+  "radius": 620.0,
+  "mass": 4.7985738e+22,
+  "gravity_scale": 1.60325118858,
+  "environment": {
+    "oxygen": false,
+    "gravity": 1.315,
+    "temperature": -160.0,
+    "pressure": 0.0,
+    "air_drag": 1.0,
+    "custom_skybox": true
+  },
+  "visual": {
+    "texture": "astronautics:textures/celestial/europa.png",
+    "rotation_period": 3551.0
+  },
+  "bodies": []
+}

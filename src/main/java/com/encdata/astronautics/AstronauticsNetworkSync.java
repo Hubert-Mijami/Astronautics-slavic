@@ -6,6 +6,7 @@ import com.encdata.astronautics.client.ZeroGOrientation;
 import com.encdata.astronautics.content.misc.ShipAtmosphereSystem;
 import com.encdata.astronautics.network.BreathabilitySyncPayload;
 import com.encdata.astronautics.network.GrabPayload;
+import com.encdata.astronautics.network.NavigationTableAccessPayload;
 import com.encdata.astronautics.network.OrientationPayload;
 import com.encdata.astronautics.network.ReentryStatePayload;
 import com.encdata.astronautics.network.ReentryStateStore;
@@ -14,18 +15,20 @@ import com.encdata.astronautics.network.SpaceGridPoseRebasePayload;
 import com.encdata.astronautics.network.SpaceGridSyncPayload;
 import com.encdata.astronautics.network.UniverseSyncPayload;
 import com.encdata.astronautics.network.UniverseSyncStore;
-import com.encdata.astronautics.space.GalaxyData;
 import com.encdata.astronautics.space.CrewPushes;
+import com.encdata.astronautics.space.GalaxyData;
 import com.encdata.astronautics.space.ReentryState;
 import com.encdata.astronautics.space.ReentrySystem;
 import com.encdata.astronautics.space.SpaceCatalog;
 import com.encdata.astronautics.space.SpaceConstants;
 import com.encdata.astronautics.space.SpaceGridAddress;
+import com.google.gson.JsonArray;
 import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -50,9 +53,10 @@ public final class AstronauticsNetworkSync {
                 UniverseSyncPayload.TYPE,
                 UniverseSyncPayload.STREAM_CODEC,
                 (payload, context) -> context.enqueueWork(() -> {
-                    var level = net.minecraft.client.Minecraft.getInstance().level;
+                    var minecraft = net.minecraft.client.Minecraft.getInstance();
+                    var level = minecraft.level;
                     long clientTime = level == null ? 0L : level.getGameTime();
-                    UniverseSyncStore.replace(payload, clientTime);
+                    UniverseSyncStore.accept(payload, clientTime, minecraft.getConnection().registryAccess());
                 }));
         registrar.playToClient(
                 SpaceGridSyncPayload.TYPE,
@@ -74,6 +78,11 @@ public final class AstronauticsNetworkSync {
                 ReentryStatePayload.TYPE,
                 ReentryStatePayload.STREAM_CODEC,
                 (payload, context) -> context.enqueueWork(() -> ReentryStateStore.put(payload)));
+        registrar.playToClient(
+                NavigationTableAccessPayload.TYPE,
+                NavigationTableAccessPayload.STREAM_CODEC,
+                (payload, context) -> context.enqueueWork(() ->
+                        com.encdata.astronautics.client.NavigationClientState.set(payload.enabled())));
         registrar.playToServer(
                 ShipPushPayload.TYPE,
                 ShipPushPayload.STREAM_CODEC,
@@ -110,6 +119,7 @@ public final class AstronauticsNetworkSync {
         REENTRY_SYNC.clear();
         SPACE_GRIDS.clear();
         CrewPushes.clear();
+        UniverseSyncStore.clear();
     }
 
     static void removePlayer(UUID playerId) {
@@ -192,12 +202,20 @@ public final class AstronauticsNetworkSync {
     private static void syncReentryStatesToPlayers(Iterable<ServerPlayer> players,
                                                    boolean force, long tick) {
         Map<UUID, ReentryState> states = ReentrySystem.states();
+        Map<String, Map<UUID, ReentryState>> statesByDimension = new HashMap<>();
+        for (var entry : states.entrySet()) {
+            statesByDimension.computeIfAbsent(entry.getValue().dimensionId(), ignored -> new HashMap<>())
+                    .put(entry.getKey(), entry.getValue());
+        }
         for (ServerPlayer player : players) {
             String dimensionId = player.level().dimension().location().toString();
-            for (var entry : states.entrySet()) {
-                if (entry.getValue().dimensionId().equals(dimensionId)) {
-                    syncReentryStateTo(player, entry.getKey(), entry.getValue(), force, tick);
-                }
+            Map<UUID, ReentryState> dimensionStates = statesByDimension.getOrDefault(dimensionId, Map.of());
+            Map<UUID, ReentrySync> syncStates = REENTRY_SYNC.computeIfAbsent(
+                    player.getUUID(), ignored -> new HashMap<>());
+            syncStates.keySet().removeIf(shipId -> !dimensionStates.containsKey(shipId));
+            if (syncStates.isEmpty()) REENTRY_SYNC.remove(player.getUUID(), syncStates);
+            for (var entry : dimensionStates.entrySet()) {
+                syncReentryStateTo(player, entry.getKey(), entry.getValue(), force, tick);
             }
         }
     }
@@ -253,26 +271,29 @@ public final class AstronauticsNetworkSync {
         if (server == null) return;
         List<ServerPlayer> players = server.getPlayerList().getPlayers();
         if (players.isEmpty()) return;
-        UniverseSyncPayload payload = universePayload(server.overworld().getGameTime());
-        for (ServerPlayer player : players) sendUniverse(player, payload);
+        List<UniverseSyncPayload> payloads = universePayload(server.overworld().getGameTime());
+        for (ServerPlayer player : players) sendUniverse(player, payloads);
     }
 
     static void syncUniverse(ServerPlayer player) {
         sendUniverse(player, universePayload(player.server.overworld().getGameTime()));
     }
 
-    private static UniverseSyncPayload universePayload(long gameTime) {
-        List<String> json = new ArrayList<>();
+    private static List<UniverseSyncPayload> universePayload(long gameTime) {
+        JsonArray galaxies = new JsonArray();
         for (GalaxyData galaxy : SpaceCatalog.galaxies().values()) {
             var encoded = GalaxyData.CODEC
                     .encodeStart(com.mojang.serialization.JsonOps.INSTANCE, galaxy);
-            json.add(encoded.getOrThrow().toString());
+            galaxies.add(encoded.getOrThrow());
         }
-        return new UniverseSyncPayload(SpaceCatalog.revision(), gameTime, json);
+        byte[] catalog = galaxies.toString().getBytes(StandardCharsets.UTF_8);
+        return UniverseSyncPayload.split(SpaceCatalog.revision(), gameTime, catalog);
     }
 
-    private static void sendUniverse(ServerPlayer player, UniverseSyncPayload payload) {
-        player.connection.send(new ClientboundCustomPayloadPacket(payload));
+    private static void sendUniverse(ServerPlayer player, List<UniverseSyncPayload> payloads) {
+        for (UniverseSyncPayload payload : payloads) {
+            player.connection.send(new ClientboundCustomPayloadPacket(payload));
+        }
     }
 
     static void scheduleUniverseResync(ServerPlayer player) {

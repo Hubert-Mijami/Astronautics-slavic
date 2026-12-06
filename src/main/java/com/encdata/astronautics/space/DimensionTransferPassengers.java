@@ -1,6 +1,7 @@
 package com.encdata.astronautics.space;
 
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
+import dev.ryanhcode.sable.companion.math.JOMLConversion;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -40,8 +41,8 @@ final class DimensionTransferPassengers {
 
     private static Snapshot snapshot(ServerLevel source, ServerPlayer player, ServerSubLevel subLevel) {
         Vec3 position = player.position();
-        Vector3d localPosition = new Vector3d(position.x, position.y, position.z)
-                .sub(new Vector3d(subLevel.logicalPose().position()));
+        Vector3d localPosition = subLevel.logicalPose().transformPositionInverse(
+                JOMLConversion.toJOML(position));
         Entity vehicle = player.getVehicle();
         BlockPos seatOffset = DimensionTransferSeats.createSeatPlotOffset(source, player, vehicle, subLevel);
         return new Snapshot(player, subLevel.getUniqueId(), localPosition, vehicle, seatOffset);

@@ -3,6 +3,7 @@ package com.encdata.astronautics.registry;
 import com.encdata.astronautics.Astronautics;
 import com.encdata.astronautics.content.blocks.atmospheric_control.AtmosphericControlUnitBlockEntity;
 import com.encdata.astronautics.content.blocks.center_of_mass_core.CenterOfMassCoreBlockEntity;
+import com.encdata.astronautics.content.blocks.navigation_table.NavigationTableBlockEntity;
 import com.encdata.astronautics.content.blocks.oxygen_compressor.OxygenCompressorBlockEntity;
 import com.encdata.astronautics.content.blocks.rcs_thruster.RcsThrusterBlockEntity;
 import com.encdata.astronautics.content.blocks.stabilizing_thruster.StabilizingThrusterBlockEntity;
@@ -40,6 +41,10 @@ public final class AstronauticsBlockEntities {
     public static final Supplier<BlockEntityType<OxygenCompressorBlockEntity>> OXYGEN_COMPRESSOR = BLOCK_ENTITIES.register(
             "oxygen_compressor", () -> BlockEntityType.Builder.of(
                     OxygenCompressorBlockEntity::new, AstronauticsBlocks.OXYGEN_COMPRESSOR.get()).build(null));
+
+    public static final Supplier<BlockEntityType<NavigationTableBlockEntity>> NAVIGATION_TABLE = BLOCK_ENTITIES.register(
+            "navigation_table", () -> BlockEntityType.Builder.of(
+                    NavigationTableBlockEntity::new, AstronauticsBlocks.NAVIGATION_TABLE.get()).build(null));
 
     private AstronauticsBlockEntities() {}
 }

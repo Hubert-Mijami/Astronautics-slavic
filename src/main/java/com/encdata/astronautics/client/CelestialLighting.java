@@ -46,6 +46,10 @@ final class CelestialLighting {
         RENDER_SCALES.put(renderPosition, renderScale);
     }
 
+    static void registerOcculter(SpaceVec3 position, double radius) {
+        if (position != null && radius > 0.0) ACTIVE_OCCULTERS.add(new Occulter(position, radius));
+    }
+
     static void collectOcculters(Iterable<CelestialBodyData> bodies, Map<ResourceLocation, SpaceVec3> positions,
                                  Map<ResourceLocation, SpaceVec3> sourcePositions,
                                  Map<ResourceLocation, Double> renderScales,

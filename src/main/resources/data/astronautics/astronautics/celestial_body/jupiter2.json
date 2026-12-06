@@ -1,0 +1,56 @@
+{
+  "id": "astronautics:jupiter2",
+  "name": "Jupiter",
+  "type": "planet",
+  "orbit": {
+    "distance": 660000.0,
+    "period": 4332590.0,
+    "initial_angle": 310.0,
+    "eccentricity": 0.0489,
+    "inclination": 1.3,
+    "ascending_node": 100.5,
+    "argument_of_periapsis": 273.9
+  },
+  "radius": 4000.0,
+  "mass": 1.89813e+27,
+  "gravity_scale": 0.0318035229358,
+  "environment": {
+    "oxygen": false,
+    "gravity": 24.79,
+    "temperature": -110.0,
+    "pressure": 1000.0,
+    "air_drag": 0.96
+  },
+  "visual": {
+    "texture": "astronautics:textures/celestial/jupiter.jpg",
+    "rotation_period": 0.414,
+    "render": {
+      "atmosphere": {
+        "enabled": true,
+        "color": 12628642,
+        "height": 45.0,
+        "radius_offset": 0.0,
+        "density": 0.11,
+        "rayleigh": 0.34,
+        "mie": 0.38,
+        "scattering": {
+          "enabled": true,
+          "rayleigh_red": 0.01,
+          "rayleigh_green": 0.008,
+          "rayleigh_blue": 0.005,
+          "mie_coefficient": 0.028,
+          "rayleigh_scale_height": 30.0,
+          "mie_scale_height": 7.0,
+          "mie_g": 0.7,
+          "sun_intensity": 12.0,
+          "exposure": 1.0
+        }
+      }
+    }
+  },
+  "bodies": [
+    "astronautics:europa2",
+    "astronautics:ganymede2",
+    "astronautics:callisto2"
+  ]
+}
