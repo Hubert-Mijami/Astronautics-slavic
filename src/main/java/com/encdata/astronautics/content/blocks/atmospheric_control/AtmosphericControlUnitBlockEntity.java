@@ -1,15 +1,17 @@
 package com.encdata.astronautics.content.blocks.atmospheric_control;
 
+import com.encdata.astronautics.api.atmosphere.AstronauticsAtmosphereApi;
+import com.encdata.astronautics.api.atmosphere.OxygenProvider;
+import com.encdata.astronautics.api.atmosphere.OxygenTransferRequest;
+import com.encdata.astronautics.api.atmosphere.OxygenTransferResult;
 import com.encdata.astronautics.content.misc.OxygenStorage;
-import com.encdata.astronautics.content.misc.ShipAtmosphereSystem;
 import com.encdata.astronautics.registry.AstronauticsBlockEntities;
 import com.encdata.astronautics.registry.AstronauticsFluids;
 import com.encdata.astronautics.registry.AstronauticsItems;
-import dev.ryanhcode.sable.Sable;
+import com.simibubi.create.content.kinetics.base.KineticBlockEntity;
 import dev.ryanhcode.sable.api.block.BlockEntitySubLevelActor;
 import dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
-import com.simibubi.create.content.kinetics.base.KineticBlockEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
@@ -24,8 +26,10 @@ import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.Objects;
+
 public final class AtmosphericControlUnitBlockEntity extends KineticBlockEntity
-        implements BlockEntitySubLevelActor, Container {
+        implements OxygenProvider, BlockEntitySubLevelActor, Container {
     private static final int OXYGEN_TANK_SLOT = 0;
     private static final String OXYGEN_TANK_TAG = "OxygenTank";
     private static final String PARTIAL_OXYGEN_TAG = "PartialOxygenTransferMoles";
@@ -45,17 +49,7 @@ public final class AtmosphericControlUnitBlockEntity extends KineticBlockEntity
         if (state.getValue(AtmosphericControlUnitBlock.POWERED) != powered) {
             level.setBlock(pos, state.setValue(AtmosphericControlUnitBlock.POWERED, powered), 3);
         }
-        var subLevel = Sable.HELPER.getContaining(level, pos);
-        if (subLevel instanceof ServerSubLevel serverSubLevel) {
-            ShipAtmosphereSystem.register(unit, serverSubLevel);
-        } else {
-            ShipAtmosphereSystem.registerWorld(unit);
-        }
-    }
-
-    @Override
-    public void sable$physicsTick(ServerSubLevel subLevel, RigidBodyHandle handle, double timeStep) {
-        ShipAtmosphereSystem.register(this, subLevel);
+        AstronauticsAtmosphereApi.registerOxygenProvider(unit);
     }
 
     public ItemStack oxygenTank() {
@@ -66,7 +60,7 @@ public final class AtmosphericControlUnitBlockEntity extends KineticBlockEntity
         if (!oxygenTank.isEmpty() || !stack.is(AstronauticsItems.OXYGEN_TANK.get())) return false;
         oxygenTank = stack.copyWithCount(1);
         setChanged();
-        ShipAtmosphereSystem.requestRescan(this);
+        AstronauticsAtmosphereApi.requestAtmosphereRescan(this);
         return true;
     }
 
@@ -88,10 +82,20 @@ public final class AtmosphericControlUnitBlockEntity extends KineticBlockEntity
         return moved;
     }
 
-    public double transferOxygenMoles(double requestedMoles, double flowRateMoles) {
-        if (requestedMoles <= 0.0 || flowRateMoles <= 0.0) return 0.0;
-        if (!oxygenTank.is(AstronauticsItems.OXYGEN_TANK.get()) || OxygenStorage.get(oxygenTank) <= 0) return 0.0;
-        double transferred = Math.min(Math.min(requestedMoles, flowRateMoles),
+    @Override
+    public boolean hasAvailableOxygen() {
+        return oxygenTank.is(AstronauticsItems.OXYGEN_TANK.get()) && OxygenStorage.get(oxygenTank) > 0;
+    }
+
+    @Override
+    public OxygenTransferResult supplyOxygen(OxygenTransferRequest request) {
+        Objects.requireNonNull(request, "request");
+        double requestedMoles = request.requestedMoles();
+        if (requestedMoles <= 0.0 || request.transferLimitMoles() <= 0.0) return OxygenTransferResult.none();
+        if (!oxygenTank.is(AstronauticsItems.OXYGEN_TANK.get()) || OxygenStorage.get(oxygenTank) <= 0) {
+            return OxygenTransferResult.none();
+        }
+        double transferred = Math.min(request.maximumTransferMoles(),
                 OxygenStorage.MOLES_PER_UNIT - partialOxygenTransferMoles);
         partialOxygenTransferMoles += transferred;
         setChanged();
@@ -99,7 +103,12 @@ public final class AtmosphericControlUnitBlockEntity extends KineticBlockEntity
             drainOxygen(1);
             partialOxygenTransferMoles = Math.max(0.0, partialOxygenTransferMoles - OxygenStorage.MOLES_PER_UNIT);
         }
-        return transferred;
+        return new OxygenTransferResult(transferred);
+    }
+
+    @Override
+    public void sable$physicsTick(ServerSubLevel subLevel, RigidBodyHandle handle, double timeStep) {
+        AstronauticsAtmosphereApi.registerOxygenProvider(this, subLevel);
     }
 
     private void settlePartialOxygenTransfer() {
@@ -127,7 +136,7 @@ public final class AtmosphericControlUnitBlockEntity extends KineticBlockEntity
                 if (action.execute() && accepted > 0) {
                     OxygenStorage.insert(oxygenTank, accepted, OxygenStorage.TANK_CAPACITY);
                     setChanged();
-                    ShipAtmosphereSystem.requestRescan(AtmosphericControlUnitBlockEntity.this);
+                    AstronauticsAtmosphereApi.requestAtmosphereRescan(AtmosphericControlUnitBlockEntity.this);
                 }
                 return accepted;
             }
@@ -170,7 +179,9 @@ public final class AtmosphericControlUnitBlockEntity extends KineticBlockEntity
         settlePartialOxygenTransfer();
         oxygenTank = stack.copyWithCount(Math.min(1, stack.getCount()));
         setChanged();
-        if (oxygenTank.is(AstronauticsItems.OXYGEN_TANK.get())) ShipAtmosphereSystem.requestRescan(this);
+        if (oxygenTank.is(AstronauticsItems.OXYGEN_TANK.get())) {
+            AstronauticsAtmosphereApi.requestAtmosphereRescan(this);
+        }
     }
 
     @Override

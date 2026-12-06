@@ -1,10 +1,10 @@
 package com.encdata.astronautics.content.blocks.thruster;
 
 import com.encdata.astronautics.content.blocks.engine.ExhaustEffects;
+import com.encdata.astronautics.api.thruster.ThrusterFuel;
 import com.encdata.astronautics.registry.AstronauticsFluids;
 import com.encdata.astronautics.registry.client.AstronauticsParticles;
 import com.encdata.astronautics.registry.client.AstronauticsSounds;
-import com.encdata.astronautics.space.ThrusterFuelData;
 import com.encdata.astronautics.space.ThrusterFuelSupport;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -92,8 +92,8 @@ public abstract class FueledThrusterBlockEntity extends BlockEntity {
         return level == null ? 0.0 : level.getBestNeighborSignal(worldPosition) / 15.0;
     }
 
-    protected ThrusterFuelData fuelData() {
-        return ThrusterFuelSupport.data(fuelTank);
+    protected ThrusterFuel fuelData() {
+        return ThrusterFuelSupport.fuel(fuelTank);
     }
 
     protected void emitExhaust(Level level, double intensity, boolean intermittent) {

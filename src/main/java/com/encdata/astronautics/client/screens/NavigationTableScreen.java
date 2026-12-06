@@ -1,5 +1,6 @@
 package com.encdata.astronautics.client.screens;
 
+import com.encdata.astronautics.api.celestial.AstronauticsCelestialApi;
 import com.encdata.astronautics.client.NavigationCelestialRenderer;
 import com.encdata.astronautics.client.sky.BackgroundStarRenderer;
 import com.encdata.astronautics.space.CelestialBodyData;
@@ -57,6 +58,7 @@ public final class NavigationTableScreen extends Screen {
         private final ResourceLocation parent;
         private final String name;
         private final String kind;
+        private final String kindLabelKey;
         private final boolean star;
         private final double radius;
         private SpacePosition pos;
@@ -65,26 +67,31 @@ public final class NavigationTableScreen extends Screen {
         private final OrbitData orbit;
         private final CelestialBodyData body;
         private final GalaxyData.StarData starData;
+        private final double orbitTimeDays;
 
-        private Node(ResourceLocation id, ResourceLocation parent, String name, String kind, boolean star,
+        private Node(ResourceLocation id, ResourceLocation parent, String name, String kind, String kindLabelKey,
+                     boolean star,
                      double radius, SpacePosition pos, OrbitData orbit, CelestialBodyData body,
-                     GalaxyData.StarData starData) {
+                     GalaxyData.StarData starData, double orbitTimeDays) {
             this.id = id;
             this.parent = parent;
             this.name = name;
             this.kind = kind;
+            this.kindLabelKey = kindLabelKey;
             this.star = star;
             this.radius = radius;
             this.pos = pos;
             this.orbit = orbit;
             this.body = body;
             this.starData = starData;
+            this.orbitTimeDays = orbitTimeDays;
         }
 
         private ResourceLocation id() { return id; }
         private ResourceLocation parent() { return parent; }
         private String name() { return name; }
         private String kind() { return kind; }
+        private String kindLabelKey() { return kindLabelKey; }
         private boolean star() { return star; }
         private double radius() { return radius; }
         private SpacePosition pos() { return pos; }
@@ -93,6 +100,7 @@ public final class NavigationTableScreen extends Screen {
         private OrbitData orbit() { return orbit; }
         private CelestialBodyData body() { return body; }
         private GalaxyData.StarData starData() { return starData; }
+        private double orbitTimeDays() { return orbitTimeDays; }
     }
     private record LabelHit(double left, double top, double right, double bottom,
                             int nodeIndex, ResourceLocation galaxyId) {}
@@ -134,6 +142,7 @@ public final class NavigationTableScreen extends Screen {
     private double playerMarkerY;
     private boolean playerMarkerVisible;
     private boolean showPlanetInfo = true;
+    private long collectedCatalogRevision = Long.MIN_VALUE;
     private ResourceLocation here;
     private int cx;
     private int cy;
@@ -223,11 +232,13 @@ public final class NavigationTableScreen extends Screen {
             double scaledDays = days * galaxy.timeScale();
             for (GalaxyData.StarData star : galaxy.stars()) {
                 SpacePosition pos = galaxyPosition.add(star.position());
-                add(new Node(star.id(), null, star.name(), "star", true, star.radius(), pos, null, null,
-                        star));
+                add(new Node(star.id(), null, star.name(), "star", "gui.astronautics.navigation.kind.star",
+                        true, star.radius(), pos, null, null,
+                        star, scaledDays));
                 addBodies(star.bodies(), star.id(), true, pos, scaledDays);
             }
         }
+        collectedCatalogRevision = SpaceCatalog.revision();
     }
 
     private void addBodies(List<CelestialBodyData> bodies, ResourceLocation parent, boolean parentIsStar,
@@ -235,13 +246,16 @@ public final class NavigationTableScreen extends Screen {
         for (CelestialBodyData body : bodies) {
             SpaceVec3 displacement = body.positionAt(timeDays);
             SpacePosition pos = parentPosition.add(displacement);
-            if (!parentIsStar && body.orbit().isPresent() && byId.get(parent) != null) {
-                double k = moonFactor(byId.get(parent), body.orbit().get());
+            OrbitData orbitPreview = AstronauticsCelestialApi.orbitPreview(body).orElse(null);
+            if (!parentIsStar && orbitPreview != null && byId.get(parent) != null) {
+                double k = moonFactor(byId.get(parent), orbitPreview);
                 moonScale.put(body.id(), k);
                 pos = parentPosition.add(displacement.scale(k));
             }
-            add(new Node(body.id(), parent, body.name(), parentIsStar ? "planet" : "moon", false, body.radius(),
-                    pos, body.orbit().orElse(null), body, null));
+            String defaultKind = parentIsStar ? "planet" : "moon";
+            add(new Node(body.id(), parent, body.name(), defaultKind,
+                    AstronauticsCelestialApi.navigationLabelKey(body, defaultKind), false,
+                    body.radius(), pos, orbitPreview, body, null, timeDays));
             addBodies(body.bodies(), body.id(), false, pos, timeDays);
         }
     }
@@ -377,6 +391,13 @@ public final class NavigationTableScreen extends Screen {
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        if (nodes.isEmpty() && collectedCatalogRevision != SpaceCatalog.revision()) {
+            collect(worldTimeDays());
+            if (!nodes.isEmpty()) {
+                focusOnHere();
+                fitView();
+            }
+        }
         if (nodes.isEmpty()) {
             renderBackground(g, mouseX, mouseY, partialTick);
             g.drawCenteredString(font, Component.translatable("gui.astronautics.navigation.empty"),
@@ -524,7 +545,7 @@ public final class NavigationTableScreen extends Screen {
             if (alpha < 3) continue;
             double[] prev = null;
             for (int k = 0; k <= PATH_SEGMENTS; k++) {
-                double t = node.orbit().period() * k / PATH_SEGMENTS;
+                double t = node.orbitTimeDays() + node.orbit().period() * k / PATH_SEGMENTS;
                 SpaceVec3 orbitPosition = parent.renderPos().add(node.body().positionAt(t)
                         .scale(moonScale.getOrDefault(node.id(), 1.0) * parent.renderScale()));
                 double[] p = project(orbitPosition);
@@ -698,7 +719,7 @@ public final class NavigationTableScreen extends Screen {
         int unit = font.lineHeight;
         int padding = Math.max(2, unit / 2);
         int gap = Math.max(2, unit / 3);
-        Component kind = Component.translatable("gui.astronautics.navigation.kind." + node.kind());
+        Component kind = Component.translatable(node.kindLabelKey());
         int kindColor = switch (node.kind()) {
             case "star" -> 0xFFFFCA76;
             case "moon" -> 0xFFC5B4FF;

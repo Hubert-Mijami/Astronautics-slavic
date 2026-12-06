@@ -1,5 +1,6 @@
 package com.encdata.astronautics.client;
 
+import com.encdata.astronautics.api.client.CelestialBodyRenderContext;
 import com.encdata.astronautics.space.CelestialBodyData;
 import com.encdata.astronautics.space.GalaxyData;
 import com.encdata.astronautics.space.SpacePosition;
@@ -58,26 +59,8 @@ public final class NavigationCelestialRenderer {
     public static void renderBody(PoseStack poseStack, MultiBufferSource.BufferSource buffers,
                                   CelestialBodyData body, SpaceVec3 position, SpaceVec3 observer,
                                   List<SpaceVec3> suns, double timeDays, double renderScale) {
-        var visual = body.visual();
-        double radius = body.radius() * renderScale;
-        CelestialFeatureRenderer.renderRings(poseStack, buffers, position, radius, visual,
-                observer, suns, timeDays, false, renderScale);
-        CelestialSurfaceRenderer.renderBodyPass(poseStack, buffers, position, radius, visual,
-                observer, suns, timeDays, false, false, false);
-        if (visual.emissiveTexture().isPresent()) {
-            CelestialSurfaceRenderer.renderBodyPass(poseStack, buffers, position, radius, visual,
-                    observer, suns, timeDays, true, false, true);
-        }
-        CelestialFeatureRenderer.renderCloudLayers(poseStack, buffers, position, radius, visual,
-                observer, suns, timeDays, renderScale);
-        CelestialFeatureRenderer.renderRings(poseStack, buffers, position, radius, visual,
-                observer, suns, timeDays, true, renderScale);
-        if (visual.glow()) {
-            CelestialSurfaceRenderer.renderBodyPass(poseStack, buffers, position, radius, visual,
-                    observer, suns, timeDays, true, true, false);
-        }
-        buffers.endBatch();
-        CelestialAtmosphereRenderer.render(poseStack, buffers, position, radius, visual,
-                observer, suns, renderScale);
+        CelestialBodyRenderer.renderBody(new CelestialBodyRenderContext(poseStack, buffers, body,
+                position, observer, suns, timeDays, renderScale,
+                CelestialBodyRenderContext.RenderView.NAVIGATION));
     }
 }

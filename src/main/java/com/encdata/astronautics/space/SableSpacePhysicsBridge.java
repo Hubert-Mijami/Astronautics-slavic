@@ -1,5 +1,7 @@
 package com.encdata.astronautics.space;
 
+import com.encdata.astronautics.api.celestial.CelestialEnvironment;
+import com.encdata.astronautics.api.ship.AstronauticsShipApi;
 import com.encdata.astronautics.content.blocks.stabilizing_thruster.StabilizingThrusterSystem;
 import com.encdata.astronautics.registry.AstronauticsForceGroups;
 import dev.ryanhcode.sable.api.physics.force.ForceGroup;
@@ -35,14 +37,14 @@ public final class SableSpacePhysicsBridge {
         if (container == null) return;
         boolean space = SpaceConstants.isSpace(level);
         boolean planet = SpaceCatalog.isPlanetDimension(level.dimension());
+        double celestialTimeDays = (level.getDayTime() + physics.getPartialPhysicsTick()) / 24000.0;
         double gravityCorrection = 0.0;
         double stepRetention = 1.0;
         var gravitySources = space
-                ? CelestialGravity.sourcesAtTime(
-                        (level.getDayTime() + physics.getPartialPhysicsTick()) / 24000.0)
+                ? CelestialGravity.sourcesAtTime(celestialTimeDays)
                 : List.<CelestialGravity.GravitySource>of();
         if (planet) {
-            PlanetEnvironmentData environment = SpaceCatalog.environmentForDimension(level.dimension());
+            CelestialEnvironment environment = SpaceCatalog.environmentPropertiesForDimension(level.dimension());
             gravityCorrection = PlanetEnvironmentData.EARTH_GRAVITY - environment.gravity();
             double retainedVelocity = Math.clamp(environment.airDrag(), 0.0, 1.0);
             stepRetention = Math.pow(retainedVelocity, timeStep * 20.0);
@@ -51,7 +53,8 @@ public final class SableSpacePhysicsBridge {
         for (ServerSubLevel subLevel : container.getAllSubLevels()) {
             var handle = physics.getPhysicsHandle(subLevel);
             boolean valid = handle.isValid();
-            if (valid) StabilizingThrusterSystem.apply(subLevel, handle, timeStep);
+            if (valid) AstronauticsShipApi.physicsTick(subLevel, handle, timeStep);
+            if (valid) StabilizingThrusterSystem.apply(subLevel, handle, timeStep, celestialTimeDays);
             if (valid) CrewPushes.apply(subLevel);
 
             if (space) {

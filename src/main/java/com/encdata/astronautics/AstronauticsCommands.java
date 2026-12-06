@@ -3,7 +3,7 @@ package com.encdata.astronautics;
 import com.encdata.astronautics.config.AstronauticsServerConfig;
 import com.encdata.astronautics.server.AstronauticsPlayerTickHandler;
 import com.encdata.astronautics.space.AstronauticsDimensionTransfer;
-import com.encdata.astronautics.space.AstronauticsShipApi;
+import com.encdata.astronautics.api.ship.AstronauticsShipApi;
 import com.encdata.astronautics.space.CelestialPositionResolver;
 import com.encdata.astronautics.space.SpaceCatalog;
 import com.encdata.astronautics.space.SpaceConstants;

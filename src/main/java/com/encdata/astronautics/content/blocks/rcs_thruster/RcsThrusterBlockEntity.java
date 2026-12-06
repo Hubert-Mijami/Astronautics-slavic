@@ -1,10 +1,10 @@
 package com.encdata.astronautics.content.blocks.rcs_thruster;
 
 import com.encdata.astronautics.content.blocks.thruster.FueledThrusterBlockEntity;
+import com.encdata.astronautics.api.thruster.ThrusterFuel;
 import com.encdata.astronautics.registry.AstronauticsBlockEntities;
 import com.encdata.astronautics.registry.AstronauticsForceGroups;
 import com.encdata.astronautics.space.SpaceConstants;
-import com.encdata.astronautics.space.ThrusterFuelData;
 import com.encdata.astronautics.space.ThrusterFuelSupport;
 import dev.ryanhcode.sable.api.block.propeller.BlockEntityPropeller;
 import dev.ryanhcode.sable.api.block.propeller.BlockEntitySubLevelPropellerActor;
@@ -37,7 +37,7 @@ public final class RcsThrusterBlockEntity extends FueledThrusterBlockEntity
 
     private void consumeFuel() {
         fuelTick = 0;
-        ThrusterFuelData fuel = fuelData();
+        ThrusterFuel fuel = fuelData();
         fuelRemainder = ThrusterFuelSupport.consume(fuelTank, fuelRemainder,
                 fuel.fuelConsumption() * redstonePower() / fuel.efficiency());
         setChanged();
@@ -73,7 +73,7 @@ public final class RcsThrusterBlockEntity extends FueledThrusterBlockEntity
     public void sable$physicsTick(ServerSubLevel subLevel, RigidBodyHandle handle, double timeStep) {
         if (!isActive()) return;
         Direction facing = getBlockDirection();
-        ThrusterFuelData fuel = fuelData();
+        ThrusterFuel fuel = fuelData();
         double mass = Math.max(1.0, subLevel.getMassTracker().getMass());
         double power = redstonePower();
         double signedThrust = -getThrust() * fuel.thrustMultiplier();

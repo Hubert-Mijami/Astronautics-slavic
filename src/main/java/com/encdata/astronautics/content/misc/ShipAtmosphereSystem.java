@@ -1,6 +1,8 @@
 package com.encdata.astronautics.content.misc;
 
-import com.encdata.astronautics.content.blocks.atmospheric_control.AtmosphericControlUnitBlockEntity;
+import com.encdata.astronautics.api.atmosphere.OxygenProvider;
+import com.encdata.astronautics.api.atmosphere.OxygenTransferRequest;
+import com.encdata.astronautics.api.atmosphere.OxygenRoomState;
 import com.encdata.astronautics.content.items.SpaceSuitItem;
 import com.encdata.astronautics.registry.AstronauticsDamageSources;
 import com.encdata.astronautics.registry.client.AstronauticsParticles;
@@ -30,6 +32,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -46,7 +49,7 @@ public final class ShipAtmosphereSystem {
     private static final Map<UUID, Docked> DOCKED = new HashMap<>();
     private static List<List<ShipAtmosphereScanner.Compartment>> DOCK_GROUPS = List.of();
     private static boolean DOCK_TOPOLOGY_DIRTY = true;
-    private static final Map<Level, Map<Long, AtmosphericControlUnitBlockEntity>> WORLD_UNITS = new HashMap<>();
+    private static final Map<Level, Map<Long, OxygenProvider>> WORLD_UNITS = new HashMap<>();
     private static final Map<Level, Map<Long, List<Long>>> WORLD_UNITS_BY_CHUNK = new HashMap<>();
     private static final Map<Level, ShipAtmosphereScanner.ShipAtmosphere> WORLD_ATMOSPHERES = new HashMap<>();
     private static final Set<Level> DIRTY_WORLDS = new HashSet<>();
@@ -91,7 +94,7 @@ public final class ShipAtmosphereSystem {
         RoomAtmosphereData.get(level).remove(id.toString());
     }
 
-    public static void register(AtmosphericControlUnitBlockEntity unit, ServerSubLevel subLevel) {
+    public static void register(OxygenProvider unit, ServerSubLevel subLevel) {
         Level level = unit.getLevel();
         if (level == null || level.isClientSide || subLevel.isRemoved()) return;
         UUID id = subLevel.getUniqueId();
@@ -105,7 +108,29 @@ public final class ShipAtmosphereSystem {
         }
     }
 
-    public static void requestRescan(AtmosphericControlUnitBlockEntity unit) {
+    public static void unregister(OxygenProvider unit) {
+        BlockPos position = unit.getBlockPos();
+        long key = position.asLong();
+        for (var entry : UNITS.entrySet()) {
+            Map<Long, ShipAtmosphereScanner.UnitRef> units = entry.getValue();
+            ShipAtmosphereScanner.UnitRef ref = units.get(key);
+            if (ref == null || ref.unit() != unit) continue;
+            units.remove(key);
+            DIRTY_SHIPS.add(entry.getKey());
+            DOCK_TOPOLOGY_DIRTY = true;
+        }
+
+        Level level = unit.getLevel();
+        if (level == null) return;
+        Map<Long, OxygenProvider> worldUnits = WORLD_UNITS.get(level);
+        if (worldUnits != null && worldUnits.get(key) == unit) {
+            worldUnits.remove(key);
+            removeWorldUnitIndex(level, key, position);
+            DIRTY_WORLDS.add(level);
+        }
+    }
+
+    public static void requestRescan(OxygenProvider unit) {
         Level level = unit.getLevel();
         if (level == null || level.isClientSide) return;
         var subLevel = Sable.HELPER.getContaining(level, unit.getBlockPos());
@@ -116,10 +141,10 @@ public final class ShipAtmosphereSystem {
         else if (WORLD_UNITS.containsKey(level)) DIRTY_WORLDS.add(level);
     }
 
-    public static void registerWorld(AtmosphericControlUnitBlockEntity unit) {
+    public static void registerWorld(OxygenProvider unit) {
         Level level = unit.getLevel();
         if (level == null || level.isClientSide) return;
-        Map<Long, AtmosphericControlUnitBlockEntity> units = WORLD_UNITS.computeIfAbsent(
+        Map<Long, OxygenProvider> units = WORLD_UNITS.computeIfAbsent(
                 level, ignored -> new HashMap<>());
         Long position = unit.getBlockPos().asLong();
         if (units.put(position, unit) != unit) {
@@ -150,7 +175,7 @@ public final class ShipAtmosphereSystem {
     }
 
     public static boolean hasPoweredDistributorNear(Level level, BlockPos center, int radius) {
-        Map<Long, AtmosphericControlUnitBlockEntity> units = WORLD_UNITS.get(level);
+        Map<Long, OxygenProvider> units = WORLD_UNITS.get(level);
         if (units == null || units.isEmpty()) return false;
 
         int minX = center.getX() - radius;
@@ -160,7 +185,7 @@ public final class ShipAtmosphereSystem {
         int minZ = center.getZ() - radius;
         int maxZ = center.getZ() + radius;
         if (units.size() < 81) {
-            for (AtmosphericControlUnitBlockEntity unit : units.values()) {
+            for (OxygenProvider unit : units.values()) {
                 if (isPoweredDistributorInBounds(unit, level, minX, maxX, minY, maxY, minZ, maxZ)) return true;
             }
             return false;
@@ -177,7 +202,7 @@ public final class ShipAtmosphereSystem {
                 List<Long> candidates = unitsByChunk.get(ChunkPos.asLong(x, z));
                 if (candidates == null) continue;
                 for (long position : candidates) {
-                    AtmosphericControlUnitBlockEntity unit = units.get(position);
+                    OxygenProvider unit = units.get(position);
                     if (isPoweredDistributorInBounds(unit, level, minX, maxX, minY, maxY, minZ, maxZ)) return true;
                 }
             }
@@ -185,11 +210,11 @@ public final class ShipAtmosphereSystem {
         return false;
     }
 
-    private static boolean isPoweredDistributorInBounds(AtmosphericControlUnitBlockEntity unit, Level level,
+    private static boolean isPoweredDistributorInBounds(OxygenProvider unit, Level level,
                                                         int minX, int maxX, int minY, int maxY,
                                                         int minZ, int maxZ) {
         if (unit == null || unit.getLevel() != level || unit.isRemoved() || !unit.isPowered()
-                || unit.oxygenTank().isEmpty()) return false;
+                || !unit.hasAvailableOxygen()) return false;
         BlockPos pos = unit.getBlockPos();
         return pos.getX() >= minX && pos.getX() <= maxX
                 && pos.getY() >= minY && pos.getY() <= maxY
@@ -198,11 +223,11 @@ public final class ShipAtmosphereSystem {
 
     public static void onWorldChunkLoaded(Level level, ChunkPos chunkPos) {
         if (level.isClientSide) return;
-        Map<Long, AtmosphericControlUnitBlockEntity> units = WORLD_UNITS.get(level);
+        Map<Long, OxygenProvider> units = WORLD_UNITS.get(level);
         Map<Long, List<Long>> unitsByChunk = WORLD_UNITS_BY_CHUNK.get(level);
         if (units == null || unitsByChunk == null) return;
         if (units.size() < 81) {
-            for (AtmosphericControlUnitBlockEntity unit : units.values()) {
+            for (OxygenProvider unit : units.values()) {
                 ChunkPos unitChunk = new ChunkPos(unit.getBlockPos());
                 if (Math.abs(unitChunk.x - chunkPos.x) <= 4 && Math.abs(unitChunk.z - chunkPos.z) <= 4) {
                     DIRTY_WORLDS.add(level);
@@ -426,7 +451,7 @@ public final class ShipAtmosphereSystem {
             var unitIterator = units.entrySet().iterator();
             while (unitIterator.hasNext()) {
                 var entry = unitIterator.next();
-                AtmosphericControlUnitBlockEntity unit = entry.getValue();
+                OxygenProvider unit = entry.getValue();
                 if (unit.getLevel() == level && !unit.isRemoved()) continue;
                 unitIterator.remove();
                 removeWorldUnitIndex(level, entry.getKey(), unit.getBlockPos());
@@ -443,7 +468,7 @@ public final class ShipAtmosphereSystem {
     private static void updateWorldAtmospheres(long gameTime) {
         for (var entry : WORLD_UNITS.entrySet()) {
             Level level = entry.getKey();
-            Map<Long, AtmosphericControlUnitBlockEntity> units = entry.getValue();
+            Map<Long, OxygenProvider> units = entry.getValue();
             ShipAtmosphereScanner.ShipAtmosphere atmosphere = WORLD_ATMOSPHERES.get(level);
             if (DIRTY_WORLDS.remove(level) || atmosphere == null) {
                 if (atmosphere == null) atmosphere = RoomAtmosphereData.get((ServerLevel) level)
@@ -458,7 +483,7 @@ public final class ShipAtmosphereSystem {
     }
 
     private static void markWorldDirtyNear(Level level, BlockPos changedPos) {
-        Map<Long, AtmosphericControlUnitBlockEntity> units = WORLD_UNITS.get(level);
+        Map<Long, OxygenProvider> units = WORLD_UNITS.get(level);
         if (units == null || DIRTY_WORLDS.contains(level)) return;
         var atmosphere = WORLD_ATMOSPHERES.get(level);
         if (atmosphere != null) {
@@ -474,7 +499,7 @@ public final class ShipAtmosphereSystem {
             }
         }
         if (units.size() < 81) {
-            for (AtmosphericControlUnitBlockEntity unit : units.values()) {
+            for (OxygenProvider unit : units.values()) {
                 BlockPos unitPos = unit.getBlockPos();
                 if (Math.abs(unitPos.getX() - changedPos.getX()) <= 64
                         && Math.abs(unitPos.getY() - changedPos.getY()) <= 64
@@ -531,13 +556,13 @@ public final class ShipAtmosphereSystem {
     }
 
     private static void updateWorldCompartmentOxygen(ShipAtmosphereScanner.Compartment room,
-                                                     Map<Long, AtmosphericControlUnitBlockEntity> distributors,
+                                                     Map<Long, OxygenProvider> distributors,
                                                      Level level, long gameTime) {
         updateCompartmentOxygen(room, distributors::get, level, gameTime);
     }
 
     private static void updateCompartmentOxygen(ShipAtmosphereScanner.Compartment room,
-                                                java.util.function.LongFunction<AtmosphericControlUnitBlockEntity> distributorAt,
+                                                java.util.function.LongFunction<OxygenProvider> distributorAt,
                                                 Level level, long gameTime) {
         if (!room.sealed) {
             ventToVacuum(room, level, gameTime);
@@ -546,11 +571,17 @@ public final class ShipAtmosphereSystem {
         double required = Math.max(0.0, room.targetOxygenMoles() - room.oxygenMoles);
         for (long distributorPos : room.distributors) {
             if (required <= 0.0) break;
-            AtmosphericControlUnitBlockEntity distributor = distributorAt.apply(distributorPos);
+            OxygenProvider distributor = distributorAt.apply(distributorPos);
             if (distributor == null || !distributor.isPowered()) continue;
 
             double flowRate = OxygenStorage.MOLES_PER_UNIT / DISTRIBUTOR_TRANSFER_INTERVAL;
-            double transferred = distributor.transferOxygenMoles(required, flowRate);
+            OxygenTransferRequest request = new OxygenTransferRequest(required, flowRate);
+            double transferred = distributor.supplyOxygen(request).transferredMoles();
+            if (!Double.isFinite(transferred) || transferred < 0.0
+                    || transferred > request.maximumTransferMoles()) {
+                throw new IllegalStateException("oxygen provider " + distributor.getClass().getName()
+                        + " at " + distributor.getBlockPos() + " returned invalid transfer amount " + transferred);
+            }
             room.setOxygenMoles(room.oxygenMoles + transferred);
             required -= transferred;
         }
@@ -660,6 +691,30 @@ public final class ShipAtmosphereSystem {
                 >= ShipAtmosphereScanner.Compartment.BREATHABLE_OXYGEN_PRESSURE_PA;
     }
 
+    public static Optional<OxygenRoomState> oxygenAt(LivingEntity entity) {
+        ShipAtmosphereScanner.Compartment room = roomFor(entity);
+        return oxygenState(room);
+    }
+
+    public static Optional<OxygenRoomState> oxygenAt(Level level, BlockPos position) {
+        var subLevel = Sable.HELPER.getContaining(level, position);
+        ShipAtmosphereScanner.Compartment room;
+        if (subLevel instanceof ServerSubLevel ship) {
+            ShipAtmosphereScanner.ShipAtmosphere atmosphere = atmosphereOf(ship.getUniqueId());
+            room = atmosphere == null ? null : atmosphere.roomAt(position);
+        } else {
+            ShipAtmosphereScanner.ShipAtmosphere atmosphere = WORLD_ATMOSPHERES.get(level);
+            room = atmosphere == null ? null : atmosphere.roomAt(position);
+        }
+        return oxygenState(room);
+    }
+
+    private static Optional<OxygenRoomState> oxygenState(ShipAtmosphereScanner.Compartment room) {
+        return room == null ? Optional.empty() : Optional.of(new OxygenRoomState(
+                room.oxygenMoles, room.oxygenPartialPressurePa(), room.freeVolumeM3,
+                room.targetOxygenMoles(), room.sealed, !room.vents.isEmpty()));
+    }
+
     public static boolean isInManagedRoom(LivingEntity entity) {
         ShipAtmosphereScanner.Compartment room = roomFor(entity);
         return room != null && room.sealed;
@@ -720,7 +775,7 @@ public final class ShipAtmosphereSystem {
 
     public static boolean hasAmbientOxygen(Entity entity) {
         Level level = entity.level();
-        return !SpaceConstants.isSpace(level) && SpaceCatalog.environmentForDimension(level.dimension()).oxygen();
+        return !SpaceConstants.isSpace(level) && SpaceCatalog.hasOxygen(level.dimension());
     }
 
     private static ShipAtmosphereScanner.Compartment roomFor(LivingEntity entity) {

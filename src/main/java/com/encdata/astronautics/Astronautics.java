@@ -3,6 +3,8 @@ package com.encdata.astronautics;
 import com.encdata.astronautics.content.blocks.center_of_mass_core.CenterOfMassCoreBlockEntity;
 import com.encdata.astronautics.content.blocks.navigation_table.NavigationTableAccess;
 import com.encdata.astronautics.content.misc.ShipAtmosphereSystem;
+import com.encdata.astronautics.api.celestial.AstronauticsCelestialApi;
+import com.encdata.astronautics.api.ship.AstronauticsShipApi;
 import com.encdata.astronautics.client.AstronauticsClientConfig;
 import com.encdata.astronautics.config.AstronauticsServerConfig;
 import com.encdata.astronautics.registry.AstronauticsBlockEntities;
@@ -62,6 +64,10 @@ public final class Astronautics {
     public Astronautics(IEventBus modEventBus, ModContainer modContainer) {
         modContainer.registerConfig(ModConfig.Type.CLIENT, AstronauticsClientConfig.SPEC);
         AstronauticsServerConfig.register(modContainer);
+        modEventBus.addListener(AstronauticsCelestialApi::registerRegistry);
+        modEventBus.addListener(AstronauticsCelestialApi::registerBodyRegistry);
+        AstronauticsCelestialApi.registerBuiltinBodyTypes(modEventBus);
+        modEventBus.addListener(AstronauticsShipApi::registerRegistry);
         AstronauticsForceGroups.register(modEventBus);
         AstronauticsBlocks.BLOCKS.register(modEventBus);
         AstronauticsBlocks.ITEMS.register(modEventBus);

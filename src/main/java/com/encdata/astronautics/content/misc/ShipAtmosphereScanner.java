@@ -1,6 +1,6 @@
 package com.encdata.astronautics.content.misc;
 
-import com.encdata.astronautics.content.blocks.atmospheric_control.AtmosphericControlUnitBlockEntity;
+import com.encdata.astronautics.api.atmosphere.OxygenProvider;
 import com.encdata.astronautics.space.SpaceConstants;
 import com.encdata.astronautics.space.SpaceCatalog;
 import dev.ryanhcode.sable.companion.math.BoundingBox3ic;
@@ -54,7 +54,7 @@ final class ShipAtmosphereScanner {
     }
 
     static ShipAtmosphere scanWorldRooms(Level level,
-                                         Map<Long, AtmosphericControlUnitBlockEntity> units,
+                                         Map<Long, OxygenProvider> units,
                                          ShipAtmosphere previous) {
         List<Seed> seeds = new ArrayList<>();
         for (var entry : units.entrySet()) {
@@ -66,7 +66,7 @@ final class ShipAtmosphereScanner {
             seeds.add(new Seed(pos, starts, entry.getKey()));
         }
         boolean ambientOxygen = !SpaceConstants.isSpace(level)
-                && SpaceCatalog.environmentForDimension(level.dimension()).oxygen();
+                && SpaceCatalog.hasOxygen(level.dimension());
         ShipAtmosphere atmosphere = scanRooms(level, seeds, previous, null, !ambientOxygen, true);
         if (ambientOxygen) {
             LongOpenHashSet ambientExteriorCells = new LongOpenHashSet();
@@ -601,7 +601,7 @@ final class ShipAtmosphereScanner {
         }
     }
 
-    record UnitRef(AtmosphericControlUnitBlockEntity unit, ServerSubLevel subLevel) {}
+    record UnitRef(OxygenProvider unit, ServerSubLevel subLevel) {}
 
     record Vent(BlockPos position, Direction direction, double area) {}
 

@@ -1,0 +1,31 @@
+{
+  "id": "astronautics:moon2",
+  "name": "Moon",
+  "type": "planet",
+  "orbit": {
+    "distance": 26000.0,
+    "period": 27321.661,
+    "initial_angle": 180.0,
+    "eccentricity": 0.055,
+    "inclination": 5.1,
+    "ascending_node": 125.0,
+    "argument_of_periapsis": 318.1
+  },
+  "radius": 1200.0,
+  "mass": 7.3457891e+22,
+  "gravity_scale": 4.83926610601,
+  "environment": {
+    "oxygen": false,
+    "gravity": 1.622,
+    "temperature": -20.0,
+    "pressure": 0.0,
+    "air_drag": 1.0,
+    "custom_skybox": true,
+    "sky_rotation_axis": "z"
+  },
+  "visual": {
+    "texture": "astronautics:textures/celestial/moon.jpg",
+    "rotation_period": 27.3
+  },
+  "bodies": []
+}

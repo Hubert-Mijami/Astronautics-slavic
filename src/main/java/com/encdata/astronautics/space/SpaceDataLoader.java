@@ -6,6 +6,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.encdata.astronautics.Astronautics;
+import net.minecraft.core.RegistryAccess;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.SimpleJsonResourceReloadListener;
@@ -19,10 +20,11 @@ import java.util.Map;
 
 public final class SpaceDataLoader extends SimpleJsonResourceReloadListener {
     private static final Gson GSON = new Gson();
-    public static final SpaceDataLoader INSTANCE = new SpaceDataLoader();
+    private final RegistryAccess registryAccess;
 
-    private SpaceDataLoader() {
+    public SpaceDataLoader(RegistryAccess registryAccess) {
         super(GSON, "astronautics/galaxies");
+        this.registryAccess = registryAccess;
     }
 
     @Override
@@ -49,7 +51,7 @@ public final class SpaceDataLoader extends SimpleJsonResourceReloadListener {
         }
 
         patches.sort(Comparator.comparingInt(Patch::priority)
-                .thenComparing(Patch::mode)
+                .thenComparingInt(patch -> patch.mode().equals("replace") ? 0 : 1)
                 .thenComparing(patch -> patch.path().toString()));
         Map<ResourceLocation, JsonObject> definitions = new HashMap<>();
         for (Patch patch : patches) {
@@ -83,14 +85,15 @@ public final class SpaceDataLoader extends SimpleJsonResourceReloadListener {
                 }
                 loaded.put(galaxy.id(), galaxy);
             }
-            SpaceCatalog.replace(loaded);
+            SpaceCatalog.replace(loaded, registryAccess);
         } catch (RuntimeException exception) {
             Astronautics.LOGGER.error("Could not apply Astronautics galaxy data; keeping the previous catalog", exception);
             return;
         }
 
         Astronautics.syncUniverseToPlayers();
-        Astronautics.LOGGER.info("Loaded {} Astronautics galaxies", loaded.size());
+        Astronautics.LOGGER.info("Loaded {} Astronautics galaxies and {} celestial bodies",
+                loaded.size(), SpaceCatalog.bodyIds().size());
     }
 
     private static JsonObject mergeObjects(JsonObject base, JsonObject patch) {
@@ -118,10 +121,20 @@ public final class SpaceDataLoader extends SimpleJsonResourceReloadListener {
             JsonElement element = result.get(i);
             if (element.isJsonObject() && element.getAsJsonObject().has("id")) {
                 indexById.put(element.getAsJsonObject().get("id").getAsString(), i);
+            } else if (element.isJsonPrimitive() && element.getAsJsonPrimitive().isString()) {
+                indexById.put(element.getAsString(), i);
             }
         }
 
         for (JsonElement element : patch) {
+            if (element.isJsonPrimitive() && element.getAsJsonPrimitive().isString()) {
+                String id = element.getAsString();
+                if (!indexById.containsKey(id)) {
+                    indexById.put(id, result.size());
+                    result.add(element.deepCopy());
+                }
+                continue;
+            }
             if (!element.isJsonObject() || !element.getAsJsonObject().has("id")) {
                 throw new JsonParseException("Entries in stars and bodies arrays must have an id");
             }
@@ -164,6 +177,12 @@ public final class SpaceDataLoader extends SimpleJsonResourceReloadListener {
         boolean removed = false;
         for (int i = celestials.size() - 1; i >= 0; i--) {
             JsonElement element = celestials.get(i);
+            if (element.isJsonPrimitive() && element.getAsJsonPrimitive().isString()
+                    && element.getAsString().equals(id)) {
+                celestials.remove(i);
+                removed = true;
+                continue;
+            }
             if (!element.isJsonObject()) continue;
             JsonObject celestial = element.getAsJsonObject();
             JsonElement celestialId = celestial.get("id");

@@ -1,0 +1,26 @@
+{
+  "id": "astronautics:rhea2",
+  "name": "Rhea",
+  "type": "moon",
+  "orbit": {
+    "distance": 31500.0,
+    "period": 4518.0,
+    "initial_angle": 290.0
+  },
+  "radius": 270.0,
+  "mass": 2.3064853e+21,
+  "gravity_scale": 1.26994636697,
+  "environment": {
+    "oxygen": false,
+    "gravity": 0.264,
+    "temperature": -174.0,
+    "pressure": 0.0,
+    "air_drag": 1.0,
+    "custom_skybox": true
+  },
+  "visual": {
+    "texture": "astronautics:textures/celestial/rhea.jpg",
+    "rotation_period": 4518.0
+  },
+  "bodies": []
+}

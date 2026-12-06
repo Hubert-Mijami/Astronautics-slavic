@@ -1,5 +1,6 @@
 package com.encdata.astronautics.space;
 
+import com.encdata.astronautics.api.thruster.ThrusterFuel;
 import com.encdata.astronautics.registry.AstronauticsFluids;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
@@ -10,13 +11,13 @@ public final class ThrusterFuelSupport {
 
     public static boolean isValid(FluidTank tank, int tier) {
         return !tank.isEmpty() && AstronauticsFluids.isFuel(tank.getFluid().getFluid())
-                && data(tank).requiredThrusterTier() <= tier;
+                && fuel(tank).requiredThrusterTier() <= tier;
     }
 
-    public static ThrusterFuelData data(FluidTank tank) {
-        if (tank.isEmpty()) return ThrusterFuelData.DEFAULT;
+    public static ThrusterFuel fuel(FluidTank tank) {
+        if (tank.isEmpty()) return ThrusterFuel.DEFAULT;
         ResourceLocation id = BuiltInRegistries.FLUID.getKey(tank.getFluid().getFluid());
-        return id == null ? ThrusterFuelData.DEFAULT : ThrusterFuelDataLoader.get(id);
+        return id == null ? ThrusterFuel.DEFAULT : ThrusterFuelDataLoader.getFuel(id);
     }
 
     public static double consume(FluidTank tank, double remainder, double requestedAmount) {

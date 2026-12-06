@@ -1,0 +1,26 @@
+{
+  "id": "astronautics:titan2",
+  "name": "Titan",
+  "type": "moon",
+  "orbit": {
+    "distance": 73000.0,
+    "period": 15945.0,
+    "initial_angle": 75.0
+  },
+  "radius": 700.0,
+  "mass": 1.3451803e+23,
+  "gravity_scale": 0.749543588175,
+  "environment": {
+    "oxygen": false,
+    "gravity": 1.352,
+    "temperature": -179.0,
+    "pressure": 146.7,
+    "air_drag": 0.92,
+    "custom_skybox": true
+  },
+  "visual": {
+    "texture": "astronautics:textures/celestial/titan.png",
+    "rotation_period": 15945.0
+  },
+  "bodies": []
+}

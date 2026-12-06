@@ -15,6 +15,10 @@ public record GalaxyData(
         double timeScale,
         List<StarData> stars
 ) {
+    public GalaxyData {
+        stars = List.copyOf(stars);
+    }
+
     public static final Codec<GalaxyData> CODEC = RecordCodecBuilder.create(instance -> instance.group(
             ResourceLocation.CODEC.fieldOf("id").forGetter(GalaxyData::id),
             Codec.STRING.fieldOf("name").forGetter(GalaxyData::name),
@@ -40,8 +44,16 @@ public record GalaxyData(
             double luminosity,
             double temperature,
             CelestialVisualData visual,
-            List<CelestialBodyData> bodies
+            List<ResourceLocation> bodyIds
     ) {
+        public StarData {
+            bodyIds = List.copyOf(bodyIds);
+        }
+
+        public List<CelestialBodyData> bodies() {
+            return SpaceCatalog.bodies(bodyIds);
+        }
+
         public static final Codec<StarData> CODEC = RecordCodecBuilder.create(instance -> instance.group(
                 ResourceLocation.CODEC.fieldOf("id").forGetter(StarData::id),
                 Codec.STRING.fieldOf("name").forGetter(StarData::name),
@@ -53,8 +65,8 @@ public record GalaxyData(
                 Codec.DOUBLE.optionalFieldOf("temperature", 5772.0).forGetter(StarData::temperature),
                 CelestialVisualData.CODEC.optionalFieldOf("visual", CelestialVisualData.defaults())
                         .forGetter(StarData::visual),
-                CelestialBodyData.CODEC.listOf().optionalFieldOf("bodies", List.of())
-                        .forGetter(StarData::bodies)
+                ResourceLocation.CODEC.listOf().optionalFieldOf("bodies", List.of())
+                        .forGetter(StarData::bodyIds)
         ).apply(instance, StarData::new));
     }
 }

@@ -12,6 +12,12 @@ public record OrbitData(
         double ascendingNode,
         double argumentOfPeriapsis
 ) {
+    public OrbitData {
+        if (!Double.isFinite(eccentricity) || eccentricity < 0.0 || eccentricity >= 1.0) {
+            throw new IllegalArgumentException("orbit eccentricity must be in [0, 1)");
+        }
+    }
+
     public static final Codec<OrbitData> CODEC = RecordCodecBuilder.create(instance -> instance.group(
             Codec.DOUBLE.fieldOf("distance").forGetter(OrbitData::distance),
             Codec.DOUBLE.fieldOf("period").forGetter(OrbitData::period),

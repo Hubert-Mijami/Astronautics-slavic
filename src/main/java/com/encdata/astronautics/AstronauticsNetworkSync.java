@@ -22,11 +22,13 @@ import com.encdata.astronautics.space.ReentrySystem;
 import com.encdata.astronautics.space.SpaceCatalog;
 import com.encdata.astronautics.space.SpaceConstants;
 import com.encdata.astronautics.space.SpaceGridAddress;
+import com.google.gson.JsonArray;
 import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -51,9 +53,10 @@ public final class AstronauticsNetworkSync {
                 UniverseSyncPayload.TYPE,
                 UniverseSyncPayload.STREAM_CODEC,
                 (payload, context) -> context.enqueueWork(() -> {
-                    var level = net.minecraft.client.Minecraft.getInstance().level;
+                    var minecraft = net.minecraft.client.Minecraft.getInstance();
+                    var level = minecraft.level;
                     long clientTime = level == null ? 0L : level.getGameTime();
-                    UniverseSyncStore.replace(payload, clientTime);
+                    UniverseSyncStore.accept(payload, clientTime, minecraft.getConnection().registryAccess());
                 }));
         registrar.playToClient(
                 SpaceGridSyncPayload.TYPE,
@@ -116,6 +119,7 @@ public final class AstronauticsNetworkSync {
         REENTRY_SYNC.clear();
         SPACE_GRIDS.clear();
         CrewPushes.clear();
+        UniverseSyncStore.clear();
     }
 
     static void removePlayer(UUID playerId) {
@@ -267,26 +271,29 @@ public final class AstronauticsNetworkSync {
         if (server == null) return;
         List<ServerPlayer> players = server.getPlayerList().getPlayers();
         if (players.isEmpty()) return;
-        UniverseSyncPayload payload = universePayload(server.overworld().getGameTime());
-        for (ServerPlayer player : players) sendUniverse(player, payload);
+        List<UniverseSyncPayload> payloads = universePayload(server.overworld().getGameTime());
+        for (ServerPlayer player : players) sendUniverse(player, payloads);
     }
 
     static void syncUniverse(ServerPlayer player) {
         sendUniverse(player, universePayload(player.server.overworld().getGameTime()));
     }
 
-    private static UniverseSyncPayload universePayload(long gameTime) {
-        List<String> json = new ArrayList<>();
+    private static List<UniverseSyncPayload> universePayload(long gameTime) {
+        JsonArray galaxies = new JsonArray();
         for (GalaxyData galaxy : SpaceCatalog.galaxies().values()) {
             var encoded = GalaxyData.CODEC
                     .encodeStart(com.mojang.serialization.JsonOps.INSTANCE, galaxy);
-            json.add(encoded.getOrThrow().toString());
+            galaxies.add(encoded.getOrThrow());
         }
-        return new UniverseSyncPayload(SpaceCatalog.revision(), gameTime, json);
+        byte[] catalog = galaxies.toString().getBytes(StandardCharsets.UTF_8);
+        return UniverseSyncPayload.split(SpaceCatalog.revision(), gameTime, catalog);
     }
 
-    private static void sendUniverse(ServerPlayer player, UniverseSyncPayload payload) {
-        player.connection.send(new ClientboundCustomPayloadPacket(payload));
+    private static void sendUniverse(ServerPlayer player, List<UniverseSyncPayload> payloads) {
+        for (UniverseSyncPayload payload : payloads) {
+            player.connection.send(new ClientboundCustomPayloadPacket(payload));
+        }
     }
 
     static void scheduleUniverseResync(ServerPlayer player) {

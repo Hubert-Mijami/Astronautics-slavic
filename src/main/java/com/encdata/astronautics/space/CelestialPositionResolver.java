@@ -1,12 +1,14 @@
 package com.encdata.astronautics.space;
 
 import net.minecraft.resources.ResourceLocation;
+import org.joml.Vector3d;
 
 import java.util.HashMap;
 import java.util.Map;
 
 public final class CelestialPositionResolver {
     private static volatile PositionSnapshot cachedPositions;
+    private static volatile BodyPathSnapshot cachedBodyPaths;
 
     private CelestialPositionResolver() {}
 
@@ -45,6 +47,42 @@ public final class CelestialPositionResolver {
             if (position != null) return position;
         }
         return null;
+    }
+
+    static Vector3d bodyVelocity(ResourceLocation bodyId, double timeDays) {
+        BodyOrbitPath path = bodyPaths().paths().get(bodyId);
+        if (path == null) return null;
+
+        double oneSecondInDays = 1.0 / 1200.0;
+        SpaceVec3 displacement = path.displacementBetween(
+                timeDays - oneSecondInDays * 0.5, timeDays + oneSecondInDays * 0.5);
+        return new Vector3d(displacement.x(), displacement.y(), displacement.z());
+    }
+
+    private static BodyPathSnapshot bodyPaths() {
+        var galaxies = SpaceCatalog.galaxies();
+        BodyPathSnapshot cached = cachedBodyPaths;
+        if (cached != null && cached.galaxies() == galaxies) return cached;
+
+        Map<ResourceLocation, BodyOrbitPath> paths = new HashMap<>();
+        for (GalaxyData galaxy : galaxies.values()) {
+            for (GalaxyData.StarData star : galaxy.stars()) {
+                addBodyPaths(star.bodies(), galaxy.timeScale(), null, paths);
+            }
+        }
+        BodyPathSnapshot result = new BodyPathSnapshot(galaxies, Map.copyOf(paths));
+        cachedBodyPaths = result;
+        return result;
+    }
+
+    private static void addBodyPaths(Iterable<CelestialBodyData> bodies, double timeScale,
+                                     BodyOrbitPath parent,
+                                     Map<ResourceLocation, BodyOrbitPath> paths) {
+        for (CelestialBodyData body : bodies) {
+            BodyOrbitPath path = new BodyOrbitPath(body, timeScale, parent);
+            paths.put(body.id(), path);
+            addBodyPaths(body.bodies(), timeScale, path, paths);
+        }
     }
 
     private static SpacePosition resolvePosition(ResourceLocation bodyId, GalaxyData galaxy, double timeDays) {
@@ -139,4 +177,17 @@ public final class CelestialPositionResolver {
 
     private record PositionSnapshot(Map<ResourceLocation, GalaxyData> galaxies, long timeBits,
                                     Map<ResourceLocation, SpaceVec3> positions) {}
+
+    private record BodyPathSnapshot(Map<ResourceLocation, GalaxyData> galaxies,
+                                    Map<ResourceLocation, BodyOrbitPath> paths) {}
+
+    private record BodyOrbitPath(CelestialBodyData body, double timeScale, BodyOrbitPath parent) {
+        private SpaceVec3 displacementBetween(double earlierTimeDays, double laterTimeDays) {
+            SpaceVec3 parentDisplacement = parent == null ? SpaceVec3.ZERO
+                    : parent.displacementBetween(earlierTimeDays, laterTimeDays);
+            SpaceVec3 earlier = body.positionAt(earlierTimeDays * timeScale);
+            SpaceVec3 later = body.positionAt(laterTimeDays * timeScale);
+            return parentDisplacement.add(later.subtract(earlier));
+        }
+    }
 }

@@ -44,7 +44,7 @@ public final class OxygenCompressorBlockEntity extends KineticBlockEntity implem
 
     private boolean canFill(Level level) {
         return tank.is(AstronauticsItems.EMPTY_OXYGEN_TANK.get())
-                && SpaceCatalog.environmentForDimension(level.dimension()).oxygen()
+                && SpaceCatalog.hasOxygen(level.dimension())
                 && isPowered();
     }
 

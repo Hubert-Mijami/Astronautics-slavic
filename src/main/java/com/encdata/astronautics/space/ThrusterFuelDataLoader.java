@@ -1,8 +1,10 @@
 package com.encdata.astronautics.space;
 
+import com.encdata.astronautics.api.thruster.ThrusterFuel;
 import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.encdata.astronautics.Astronautics;
+import com.mojang.serialization.JsonOps;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.SimpleJsonResourceReloadListener;
@@ -10,12 +12,12 @@ import net.minecraft.util.profiling.ProfilerFiller;
 
 import java.util.HashMap;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.Optional;
 
 public final class ThrusterFuelDataLoader extends SimpleJsonResourceReloadListener {
     private static final String FUEL_DIRECTORY = "astronautics/fuels";
     private static final Gson GSON = new Gson();
-    private static final Map<ResourceLocation, ThrusterFuelData> FUELS = new ConcurrentHashMap<>();
+    private static volatile Map<ResourceLocation, ThrusterFuel> fuels = Map.of();
     private static volatile boolean reloadComplete;
     public static final ThrusterFuelDataLoader INSTANCE = new ThrusterFuelDataLoader();
 
@@ -23,50 +25,35 @@ public final class ThrusterFuelDataLoader extends SimpleJsonResourceReloadListen
         super(GSON, FUEL_DIRECTORY);
     }
 
-    public static ThrusterFuelData get(ResourceLocation fluid) {
-        return FUELS.getOrDefault(fluid, ThrusterFuelData.DEFAULT);
+    public static Optional<ThrusterFuel> find(ResourceLocation fluid) {
+        return Optional.ofNullable(fuels.get(fluid));
+    }
+
+    public static ThrusterFuel getFuel(ResourceLocation fluid) {
+        return fuels.getOrDefault(fluid, ThrusterFuel.DEFAULT);
     }
 
     public static boolean isFuel(ResourceLocation fluid) {
-        return FUELS.containsKey(fluid) || (!reloadComplete && isBuiltInFuel(fluid));
+        return fuels.containsKey(fluid) || (!reloadComplete && isBuiltInFuel(fluid));
     }
 
     @Override
     protected void apply(Map<ResourceLocation, JsonElement> files, ResourceManager manager, ProfilerFiller profiler) {
-        Map<ResourceLocation, ThrusterFuelData> loaded = new HashMap<>();
+        Map<ResourceLocation, ThrusterFuel> loaded = new HashMap<>();
         for (var entry : files.entrySet()) {
             try {
-                var json = entry.getValue().getAsJsonObject();
-                ResourceLocation fluid = ResourceLocation.parse(json.get("fluid").getAsString());
-                ThrusterFuelData fuel = new ThrusterFuelData(
-                        fluid,
-                        json.get("efficiency").getAsDouble(),
-                        json.get("thrust_multiplier").getAsDouble(),
-                        json.get("fuel_consumption").getAsInt(),
-                        json.get("required_thruster_tier").getAsInt(),
-                        json.get("max_acceleration").getAsDouble(),
-                        json.get("max_speed").getAsDouble()
-                );
-                validate(fuel);
-                loaded.put(fluid, fuel);
+                ThrusterFuel definition = ThrusterFuel.CODEC.parse(JsonOps.INSTANCE, entry.getValue()).getOrThrow();
+                if (!entry.getKey().equals(definition.fluid())) {
+                    throw new IllegalArgumentException("Fuel resource id must match its fluid id " + definition.fluid());
+                }
+                loaded.put(definition.fluid(), definition);
             } catch (RuntimeException exception) {
                 Astronautics.LOGGER.error("Could not load thruster fuel {}", entry.getKey(), exception);
             }
         }
-        FUELS.clear();
-        FUELS.putAll(loaded);
+        fuels = Map.copyOf(loaded);
         reloadComplete = true;
         Astronautics.LOGGER.info("Loaded {} Astronautics thruster fuels", loaded.size());
-    }
-
-    private static void validate(ThrusterFuelData fuel) {
-        if (!Double.isFinite(fuel.efficiency()) || fuel.efficiency() <= 0.0
-                || !Double.isFinite(fuel.thrustMultiplier()) || fuel.thrustMultiplier() < 0.0
-                || fuel.fuelConsumption() <= 0 || fuel.requiredThrusterTier() <= 0
-                || !Double.isFinite(fuel.maxAcceleration()) || fuel.maxAcceleration() < 0.0
-                || !Double.isFinite(fuel.maxSpeed()) || fuel.maxSpeed() < 0.0) {
-            throw new IllegalArgumentException("Invalid thruster fuel values for " + fuel.fluid());
-        }
     }
 
     private static boolean isBuiltInFuel(ResourceLocation fluid) {

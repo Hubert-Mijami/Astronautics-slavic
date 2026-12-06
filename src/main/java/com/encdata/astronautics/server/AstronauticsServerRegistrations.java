@@ -11,7 +11,7 @@ public final class AstronauticsServerRegistrations {
     private AstronauticsServerRegistrations() {}
 
     public static void registerReloadListeners(AddReloadListenerEvent event) {
-        event.addListener(SpaceDataLoader.INSTANCE);
+        event.addListener(new SpaceDataLoader(event.getRegistryAccess()));
         event.addListener(ThrusterFuelDataLoader.INSTANCE);
     }
 

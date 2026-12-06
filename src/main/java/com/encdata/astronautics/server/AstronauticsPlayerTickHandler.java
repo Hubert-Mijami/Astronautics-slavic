@@ -5,7 +5,7 @@ import com.encdata.astronautics.config.AstronauticsServerConfig;
 import com.encdata.astronautics.advancement.AstronauticsAdvancementService;
 import com.encdata.astronautics.content.misc.ShipAtmosphereSystem;
 import com.encdata.astronautics.space.AstronauticsDimensionTransfer;
-import com.encdata.astronautics.space.AstronauticsShipApi;
+import com.encdata.astronautics.api.ship.AstronauticsShipApi;
 import com.encdata.astronautics.space.CelestialPositionResolver;
 import com.encdata.astronautics.space.SpaceCatalog;
 import com.encdata.astronautics.space.SpaceConstants;

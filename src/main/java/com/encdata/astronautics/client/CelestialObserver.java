@@ -1,6 +1,9 @@
 package com.encdata.astronautics.client;
 
+import com.encdata.astronautics.api.celestial.AstronauticsCelestialApi;
+import com.encdata.astronautics.api.celestial.CelestialEnvironment;
 import com.encdata.astronautics.config.AstronauticsServerConfig;
+import com.encdata.astronautics.space.CelestialBodyData;
 import com.encdata.astronautics.space.CelestialPositionResolver;
 import com.encdata.astronautics.space.GalaxyData;
 import com.encdata.astronautics.space.SpaceCatalog;
@@ -52,6 +55,7 @@ final class CelestialObserver {
         if (bodyData == null) {
             return SpacePosition.normalize(SpaceGridAddress.ORIGIN, position.x, position.y, position.z);
         }
+        CelestialEnvironment environment = environment(bodyData);
 
         SpacePosition bodyPosition = CelestialPositionResolver.resolvePosition(bodyData.id(),
                 SpaceCatalog.galaxies().values(), timeDays(observer.level()));
@@ -61,7 +65,7 @@ final class CelestialObserver {
 
         double altitude = Math.max(0.0, position.y);
         int visibilityStart = AstronauticsServerConfig.INSTANCE.celestialVisibilityStartBlocks();
-        if (bodyData.environment().customSkybox()) {
+        if (environment.customSkybox()) {
             if (altitude < visibilityStart) return bodyPosition;
             int spaceAltitude = AstronauticsServerConfig.INSTANCE.spaceAltitudeBlocks();
             double progress = visibilityStart >= spaceAltitude ? 1.0
@@ -93,11 +97,12 @@ final class CelestialObserver {
 
         var bodyData = SpaceCatalog.bodyForDimension(observer.level().dimension()).orElse(null);
         if (bodyData != null) {
+            CelestialEnvironment environment = environment(bodyData);
             double timeDays = timeDays(observer.level());
             SpaceVec3 planetPosition = CelestialGalaxyCache.bodyPosition(
                     bodyData.id(), timeDays);
             if (planetPosition != null) {
-                if (bodyData.environment().customSkybox()) {
+                if (environment.customSkybox()) {
                     if (altitude < AstronauticsServerConfig.INSTANCE.celestialVisibilityStartBlocks()) {
                         return planetPosition;
                     }
@@ -115,7 +120,8 @@ final class CelestialObserver {
     static Quaternionf skyOrientation(Entity observer) {
         var bodyData = SpaceCatalog.bodyForDimension(observer.level().dimension()).orElse(null);
         if (bodyData == null) return new Quaternionf();
-        if (!bodyData.environment().customSkybox()) return new Quaternionf();
+        CelestialEnvironment environment = environment(bodyData);
+        if (!environment.customSkybox()) return new Quaternionf();
 
         double timeDays = timeDays(observer.level());
         SpaceVec3 bodyPosition = null;
@@ -140,7 +146,7 @@ final class CelestialObserver {
         if (source.lengthSquared() < 1.0e-8f) return new Quaternionf();
         source.normalize();
 
-        String axisName = bodyData.environment().skyRotationAxis().toLowerCase(java.util.Locale.ROOT);
+        String axisName = environment.skyRotationAxis().toLowerCase(java.util.Locale.ROOT);
         Vector3f axis = switch (axisName) {
             case "x" -> new Vector3f(1.0f, 0.0f, 0.0f);
             case "y" -> new Vector3f(0.0f, 1.0f, 0.0f);
@@ -160,6 +166,7 @@ final class CelestialObserver {
     private static SpaceVec3 renderPosition(Entity observer, Quaternionf skyOrientation, Vec3 renderPosition) {
         var bodyData = SpaceCatalog.bodyForDimension(observer.level().dimension()).orElse(null);
         if (bodyData != null) {
+            CelestialEnvironment environment = environment(bodyData);
             double altitude = Math.max(0.0, renderPosition.y);
             int visibilityStart = AstronauticsServerConfig.INSTANCE.celestialVisibilityStartBlocks();
             if (altitude >= visibilityStart) {
@@ -168,7 +175,7 @@ final class CelestialObserver {
                         : Math.clamp((altitude - visibilityStart) / (spaceAltitude - visibilityStart), 0.0, 1.0);
                 Vector3f ascentOffset = new Vector3f(0.0f,
                         (float) (bodyData.radius() + AstronauticsServerConfig.INSTANCE.planetExitClearance.get() * progress), 0.0f);
-                if (bodyData.environment().customSkybox()) {
+                if (environment.customSkybox()) {
                     skyOrientation.transformInverse(ascentOffset);
                 }
                 double timeDays = timeDays(observer.level());
@@ -179,5 +186,9 @@ final class CelestialObserver {
             }
         }
         return bodyPosition(observer, renderPosition, Math.max(0.0, renderPosition.y));
+    }
+
+    private static CelestialEnvironment environment(CelestialBodyData body) {
+        return AstronauticsCelestialApi.environment(body);
     }
 }

@@ -20,6 +20,10 @@ public record CelestialVisualData(
         CelestialRenderData render,
         List<TextureLayerData> layers
 ) {
+    public CelestialVisualData {
+        layers = List.copyOf(layers);
+    }
+
     private static final double FULL_ROTATION_RADIANS = Math.PI * 2.0;
     private static final CelestialVisualData DEFAULT = new CelestialVisualData(
             Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),

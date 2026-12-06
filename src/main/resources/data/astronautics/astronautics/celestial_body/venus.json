@@ -1,0 +1,55 @@
+{
+  "id": "astronautics:venus",
+  "name": "Venus",
+  "type": "planet",
+  "orbit": {
+    "distance": 320000.0,
+    "period": 224700.0,
+    "initial_angle": 80.0,
+    "eccentricity": 0.0068,
+    "inclination": 3.4,
+    "ascending_node": 76.7,
+    "argument_of_periapsis": 54.9
+  },
+  "radius": 1600.0,
+  "mass": 4.86732e+24,
+  "gravity_scale": 0.710032619776,
+  "dimension": "astronautics:venus",
+  "environment": {
+    "oxygen": false,
+    "gravity": 8.87,
+    "temperature": 464.0,
+    "pressure": 9200.0,
+    "air_drag": 0.9,
+    "custom_skybox": true,
+    "sky_rotation_axis": "z"
+  },
+  "visual": {
+    "texture": "astronautics:textures/celestial/venus.jpg",
+    "rotation_period": 243.0,
+    "render": {
+      "atmosphere": {
+        "enabled": true,
+        "color": 15245354,
+        "height": 20.0,
+        "radius_offset": 0.0,
+        "density": 0.3,
+        "rayleigh": 0.24,
+        "mie": 0.82,
+        "scattering": {
+          "enabled": true,
+          "rayleigh_red": 0.011,
+          "rayleigh_green": 0.009,
+          "rayleigh_blue": 0.005,
+          "mie_coefficient": 0.032,
+          "rayleigh_scale_height": 15.0,
+          "mie_scale_height": 3.0,
+          "mie_g": 0.72,
+          "sun_intensity": 22.0,
+          "exposure": 1.0
+        }
+      }
+    }
+  },
+  "bodies": []
+}
